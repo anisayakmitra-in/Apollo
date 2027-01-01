@@ -53,6 +53,7 @@ fun LibraryScreen(
     onPlayTrack: (List<Track>, Int) -> Unit,
     onToggleLike: (String) -> Unit,
     onTogglePin: (Track) -> Unit,
+    onOpenArtist: (String) -> Unit = {},
     bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
 ) {
     var filter by remember { mutableStateOf(LibraryFilter.ALL) }
@@ -138,7 +139,8 @@ fun LibraryScreen(
                     isActive = track.id == currentTrackId,
                     onClick = { onPlayTrack(filtered, idx) },
                     onToggleLike = { onToggleLike(track.id) },
-                    onTogglePin = { onTogglePin(track) }
+                    onTogglePin = { onTogglePin(track) },
+                    onArtistClick = onOpenArtist
                 )
             }
         }
@@ -158,6 +160,7 @@ fun SearchScreen(
     onToggleLike: (String) -> Unit,
     onTogglePin: (Track) -> Unit,
     onDownloadTrack: (Track) -> Unit = {},
+    onOpenArtist: (String) -> Unit = {},
     bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
 ) {
     val tokens = com.apollo.music.ui.theme.LocalApolloTokens.current
@@ -240,7 +243,8 @@ fun SearchScreen(
                         onClick = { onPlayTrack(onlineResults, idx) },
                         onToggleLike = { onToggleLike(track.id) },
                         onTogglePin = { onTogglePin(track) },
-                        onDownload = { onDownloadTrack(track) }
+                        onDownload = { onDownloadTrack(track) },
+                        onArtistClick = onOpenArtist
                     )
                 }
             }
@@ -261,7 +265,8 @@ fun SearchScreen(
                         isActive = track.id == currentTrackId,
                         onClick = { onPlayTrack(localResults, idx) },
                         onToggleLike = { onToggleLike(track.id) },
-                        onTogglePin = { onTogglePin(track) }
+                        onTogglePin = { onTogglePin(track) },
+                        onArtistClick = onOpenArtist
                     )
                 }
             }

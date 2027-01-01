@@ -123,7 +123,8 @@ fun NowPlayingOverlay(
     onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
     onRemoveQueueIndex: (Int) -> Unit = {},
     onSetSleepTimer: (Long?) -> Unit = {},
-    onSetPlaybackSpeed: (Float) -> Unit = {}
+    onSetPlaybackSpeed: (Float) -> Unit = {},
+    onArtistClick: (String) -> Unit = {}
 ) {
     val track = state.currentTrack ?: return
     var mode by remember { mutableStateOf(NowPlayingMode.ARTWORK) }
@@ -287,11 +288,12 @@ fun NowPlayingOverlay(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${track.artist} · ${track.album}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.72f),
+                    text = "${track.artist} ›",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = ApolloColors.SolarGold.copy(alpha = 0.92f),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { onArtistClick(track.artist) }
                 )
                 val activeLyricLine = lyrics?.let { l ->
                     val i = l.activeLineIndex(state.positionMs)

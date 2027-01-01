@@ -26,9 +26,9 @@ import kotlinx.coroutines.launch
 enum class NavTab(val label: String) {
     HOME("Home"),
     EXPLORE("Explore"),
+    DSP("EQ"),
     LIBRARY("Library"),
-    SEARCH("Search"),
-    DSP("Lab")
+    SEARCH("Search")
 }
 
 enum class InspectorTab {
@@ -215,12 +215,51 @@ class ApolloController(
         }
     }
 
+    private val _selectedArtistName = MutableStateFlow<String?>(null)
+    val selectedArtistName: StateFlow<String?> = _selectedArtistName.asStateFlow()
+
+    private val _artistTracks = MutableStateFlow<List<Track>>(emptyList())
+    val artistTracks: StateFlow<List<Track>> = _artistTracks.asStateFlow()
+
+    private val _isLoadingArtist = MutableStateFlow(false)
+    val isLoadingArtist: StateFlow<Boolean> = _isLoadingArtist.asStateFlow()
+
     fun selectTab(tab: NavTab) {
         _isSettingsOpen.value = false
+        _selectedArtistName.value = null
         _selectedTab.value = tab
     }
 
+    fun openArtist(rawArtist: String) {
+        val clean = rawArtist.split(",", "&", "feat.", "ft.", "·")
+            .firstOrNull()?.trim()?.takeIf { it.isNotBlank() } ?: return
+        _isNowPlayingExpanded.value = false
+        _isSettingsOpen.value = false
+        _selectedArtistName.value = clean
+        val localMatches = (tracks.value + onlineHomeTracks.value)
+            .filter { it.artist.contains(clean, ignoreCase = true) }
+            .distinctBy { it.id }
+        _artistTracks.value = localMatches
+        scope.launch {
+            _isLoadingArtist.value = true
+            val online = runCatching { onlineCatalog.searchOnline(clean) }.getOrDefault(emptyList())
+            _artistTracks.value = (localMatches + online).distinctBy { "${it.title.lowercase()}|${it.artist.lowercase()}" }
+            _isLoadingArtist.value = false
+        }
+    }
+
+    fun closeArtist() {
+        _selectedArtistName.value = null
+    }
+
+    fun shufflePlayList(list: List<Track>) {
+        if (list.isEmpty()) return
+        val shuffled = list.shuffled()
+        playTrackFromList(shuffled, 0)
+    }
+
     fun openSettings() {
+        _selectedArtistName.value = null
         _isSettingsOpen.value = true
     }
 

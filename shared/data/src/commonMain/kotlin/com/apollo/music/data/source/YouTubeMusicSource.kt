@@ -118,7 +118,8 @@ class YouTubeMusicSource(
                     Triple(mime, bitrate, url)
                 }
                 audioFormats.maxByOrNull { (mime, bitrate, _) ->
-                    bitrate + if (mime.contains("mp4")) 10_000 else 0
+                    val opusBonus = if (mime.contains("opus", ignoreCase = true) || mime.contains("webm", ignoreCase = true)) 60_000 else 0
+                    bitrate + opusBonus
                 }?.third
             }.getOrNull()
             if (!found.isNullOrBlank()) {

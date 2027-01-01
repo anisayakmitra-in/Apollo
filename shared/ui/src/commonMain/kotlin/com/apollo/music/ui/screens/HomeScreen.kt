@@ -69,10 +69,13 @@ fun HomeScreen(
     smartMixes: List<Playlist>,
     currentTrackId: String?,
     isScanning: Boolean,
+    displayName: String = "",
     onPlayTrack: (List<Track>, Int) -> Unit,
     onPlayMix: (Playlist) -> Unit,
     onToggleLike: (String) -> Unit,
     onTogglePin: (Track) -> Unit,
+    onOpenArtist: (String) -> Unit = {},
+    onSelectMoodCategory: (String, String) -> Unit = { _, _ -> },
     onRescan: () -> Unit,
     onAddFolder: () -> Unit,
     onOpenSettings: () -> Unit = {},
@@ -90,50 +93,90 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
-            top = 20.dp,
+            start = 18.dp,
+            end = 18.dp,
+            top = 18.dp,
             bottom = bottomPadding.calculateBottomPadding()
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Header with Settings button
+        // Vibrant Find Your Mood colorful square cards right near the top
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "APOLLO",
-                        fontSize = 11.sp,
-                        letterSpacing = 3.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = tokens.accent
-                    )
-                    Text(
-                        text = "Home",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = tokens.textPrimary
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = if (displayName.isNotBlank() && displayName != "Listener") "Hey, $displayName" else "Apollo",
+                            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = tokens.textPrimary
+                        )
+                        Text(
+                            text = "Tap any singer name to open Artist Profile",
+                            fontSize = 11.sp,
+                            color = tokens.accent
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(
+                            onClick = onAddFolder,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(tokens.surface)
+                                .border(1.dp, tokens.border, CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = "Add Folder", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = onRescan,
+                            enabled = !isScanning,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(tokens.surface)
+                                .border(1.dp, tokens.border, CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = tokens.accent, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(tokens.surface)
+                                .border(1.dp, tokens.border, CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onAddFolder) {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = "Add Folder", tint = tokens.textPrimary)
-                    }
-                    IconButton(onClick = onRescan, enabled = !isScanning) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Rescan", tint = tokens.accent)
-                    }
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(tokens.surface)
-                            .border(1.dp, tokens.border, CircleShape)
-                    ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = tokens.textPrimary)
+
+                Text("Find Your Mood ›", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                val moodTiles = listOf(
+                    Triple("Heartbreak", "arijit singh heartbreak sad", Color(0xFFEA3829) to Color(0xFF7F1D1D)),
+                    Triple("Focus", "lofi focus instrumental study", Color(0xFFF59E0B) to Color(0xFF78350F)),
+                    Triple("Love", "hindi bengali romantic love", Color(0xFFEC4899) to Color(0xFF831843)),
+                    Triple("Party", "bollywood dance club party", Color(0xFF8B5CF6) to Color(0xFF3B0764)),
+                    Triple("Chill", "acoustic chill indie", Color(0xFF0EA5E9) to Color(0xFF0C4A6E))
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(moodTiles) { (title, q, colors) ->
+                        Box(
+                            modifier = Modifier
+                                .size(116.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Brush.linearGradient(listOf(colors.first, colors.second)))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
+                                .clickable { onSelectMoodCategory(title, q) }
+                                .padding(12.dp),
+                            contentAlignment = Alignment.BottomStart
+                        ) {
+                            Text(title, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                        }
                     }
                 }
             }
@@ -350,7 +393,8 @@ fun HomeScreen(
                 isActive = track.id == currentTrackId,
                 onClick = { onPlayTrack(tracks, idx) },
                 onToggleLike = { onToggleLike(track.id) },
-                onTogglePin = { onTogglePin(track) }
+                onTogglePin = { onTogglePin(track) },
+                onArtistClick = onOpenArtist
             )
         }
     }
@@ -363,7 +407,8 @@ fun TrackRow(
     onClick: () -> Unit,
     onToggleLike: () -> Unit,
     onTogglePin: () -> Unit,
-    onDownload: (() -> Unit)? = null
+    onDownload: (() -> Unit)? = null,
+    onArtistClick: ((String) -> Unit)? = null
 ) {
     val tokens = LocalApolloTokens.current
     Row(
@@ -387,12 +432,14 @@ fun TrackRow(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${track.artist} · ${track.album}",
+                    text = if (onArtistClick != null) "${track.artist} ›" else "${track.artist} · ${track.album}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = tokens.textSecondary,
+                    color = if (onArtistClick != null) ApolloColors.SolarGold.copy(alpha = 0.9f) else tokens.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .let { if (onArtistClick != null) it.clickable { onArtistClick(track.artist) } else it }
                 )
                 if (track.quality.isLossless) {
                     Text(

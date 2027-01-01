@@ -77,6 +77,7 @@ import com.apollo.music.ui.components.ArtworkThumbnail
 import com.apollo.music.ui.components.DesktopPlayerDock
 import com.apollo.music.ui.components.MobileMiniPlayerBar
 import com.apollo.music.ui.components.springClickable
+import com.apollo.music.ui.screens.ArtistProfileScreen
 import com.apollo.music.ui.screens.EqualizerScreen
 import com.apollo.music.ui.screens.ExploreScreen
 import com.apollo.music.ui.screens.HomeScreen
@@ -201,8 +202,8 @@ fun ApolloApp(controller: ApolloController) {
                     )
                 }
             } else {
-                // Android Phone Adaptive Edge-to-Edge Shell (respects status bar, cutout, gesture bar & IME)
-                val showExpandedMini = selectedTab == NavTab.SEARCH || selectedTab == NavTab.LIBRARY
+                // Android Phone Adaptive Edge-to-Edge Shell with persistent floating Mini-Player + 5-Tab Lower Dock (EQ in center!)
+                val hasTrack = playback.currentTrack != null
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
@@ -222,7 +223,7 @@ fun ApolloApp(controller: ApolloController) {
                             playback = playback,
                             searchQuery = searchQuery,
                             isScanning = isScanning,
-                            bottomPadding = PaddingValues(bottom = if (showExpandedMini && !isSettingsOpen) 172.dp else 112.dp)
+                            bottomPadding = PaddingValues(bottom = if (hasTrack && !isSettingsOpen) 168.dp else 108.dp)
                         )
                     }
 
@@ -235,7 +236,7 @@ fun ApolloApp(controller: ApolloController) {
                             .padding(bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (showExpandedMini && !isSettingsOpen) {
+                        if (hasTrack && !isSettingsOpen) {
                             MobileMiniPlayerBar(
                                 state = playback,
                                 onTogglePlay = controller.engine::togglePlayPause,
@@ -257,12 +258,6 @@ fun ApolloApp(controller: ApolloController) {
                                 onSelectTab = controller::selectTab,
                                 modifier = Modifier.weight(1f)
                             )
-                            if ((!showExpandedMini || isSettingsOpen) && playback.currentTrack != null) {
-                                FloatingArtworkProgressOrb(
-                                    state = playback,
-                                    onClick = { controller.setNowPlayingExpanded(true) }
-                                )
-                            }
                         }
                     }
                 }
@@ -300,7 +295,8 @@ fun ApolloApp(controller: ApolloController) {
                     onMoveQueueItem = controller.engine::moveQueueItem,
                     onRemoveQueueIndex = controller::removeFromQueue,
                     onSetSleepTimer = controller.engine::setSleepTimer,
-                    onSetPlaybackSpeed = controller.engine::setPlaybackSpeed
+                    onSetPlaybackSpeed = controller.engine::setPlaybackSpeed,
+                    onArtistClick = controller::openArtist
                 )
             }
 
@@ -382,8 +378,17 @@ private fun MainTabContent(
     isScanning: Boolean,
     bottomPadding: PaddingValues
 ) {
+    val selectedArtist by controller.selectedArtistName.collectAsState()
+    val artistTracks by controller.artistTracks.collectAsState()
+    val isLoadingArtist by controller.isLoadingArtist.collectAsState()
+    val customization by controller.customization.collectAsState()
+
     AnimatedContent(
-        targetState = if (isSettingsOpen) "SETTINGS" else selectedTab.name,
+        targetState = when {
+            isSettingsOpen -> "SETTINGS"
+            selectedArtist != null -> "ARTIST:$selectedArtist"
+            else -> selectedTab.name
+        },
         transitionSpec = {
             (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
                 slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 28 })
@@ -398,7 +403,6 @@ private fun MainTabContent(
         val conversionStatus by controller.conversionStatus.collectAsState()
         val backupStatus by controller.backupStatus.collectAsState()
         val updateResult by controller.updateResult.collectAsState()
-        val customization by controller.customization.collectAsState()
         val meshState by controller.meshState.collectAsState()
         SettingsScreen(
             appearance = appearance,
@@ -439,6 +443,19 @@ private fun MainTabContent(
             onBack = controller::closeSettings,
             bottomPadding = bottomPadding
         )
+        } else if (route.startsWith("ARTIST:") && selectedArtist != null) {
+            ArtistProfileScreen(
+                artistName = selectedArtist!!,
+                tracks = artistTracks,
+                isLoading = isLoadingArtist,
+                currentTrackId = playback.currentTrack?.id,
+                onPlayTrack = controller::playTrackFromList,
+                onShufflePlay = controller::shufflePlayList,
+                onToggleLike = controller::toggleLike,
+                onTogglePin = controller::togglePinTrack,
+                onBack = controller::closeArtist,
+                bottomPadding = bottomPadding
+            )
         } else {
             val onlineHomeTracks by controller.onlineHomeTracks.collectAsState()
             val isLoadingOnlineHome by controller.isLoadingOnlineHome.collectAsState()
@@ -458,10 +475,16 @@ private fun MainTabContent(
                     smartMixes = smartMixes,
                     currentTrackId = playback.currentTrack?.id,
                     isScanning = isScanning,
+                    displayName = customization.displayName,
                     onPlayTrack = controller::playTrackFromList,
                     onPlayMix = controller::playPlaylist,
                     onToggleLike = controller::toggleLike,
                     onTogglePin = controller::togglePinTrack,
+                    onOpenArtist = controller::openArtist,
+                    onSelectMoodCategory = { title, q ->
+                        controller.loadExploreCategory(title, q)
+                        controller.selectTab(NavTab.EXPLORE)
+                    },
                     onRescan = controller::rescanLibrary,
                     onAddFolder = controller::triggerAddFolder,
                     onOpenSettings = controller::openSettings,
@@ -480,6 +503,7 @@ private fun MainTabContent(
                     onPlayMix = controller::playPlaylist,
                     onToggleLike = controller::toggleLike,
                     onTogglePin = controller::togglePinTrack,
+                    onOpenArtist = controller::openArtist,
                     onOpenSettings = controller::openSettings,
                     bottomPadding = bottomPadding
                 )
@@ -489,6 +513,7 @@ private fun MainTabContent(
                     onPlayTrack = controller::playTrackFromList,
                     onToggleLike = controller::toggleLike,
                     onTogglePin = controller::togglePinTrack,
+                    onOpenArtist = controller::openArtist,
                     bottomPadding = bottomPadding
                 )
                 NavTab.SEARCH -> SearchScreen(
@@ -503,6 +528,7 @@ private fun MainTabContent(
                     onToggleLike = controller::toggleLike,
                     onTogglePin = controller::togglePinTrack,
                     onDownloadTrack = controller::downloadTrack,
+                    onOpenArtist = controller::openArtist,
                     bottomPadding = bottomPadding
                 )
                 NavTab.DSP -> {

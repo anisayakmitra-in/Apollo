@@ -142,9 +142,7 @@ class JioSaavnMusicSource(
 
                 val encUrl = more?.get("encrypted_media_url")?.jsonPrimitive?.contentOrNull
                     ?: obj["encrypted_media_url"]?.jsonPrimitive?.contentOrNull
-                val has320 = more?.get("320kbps")?.jsonPrimitive?.contentOrNull == "true" ||
-                    obj["320kbps"]?.jsonPrimitive?.contentOrNull == "true"
-                val streamUrl = encUrl?.let { decryptMediaUrl(it, prefer320 = has320) }
+                val streamUrl = encUrl?.let { decryptMediaUrl(it, prefer320 = true) }
                     ?: obj["perma_url"]?.jsonPrimitive?.contentOrNull
                     ?: "jiosaavn://song/$id"
 
@@ -161,7 +159,7 @@ class JioSaavnMusicSource(
                         codec = "AAC",
                         bitDepth = 16,
                         sampleRateHz = 44100,
-                        bitrateKbps = if (has320) 320 else 160,
+                        bitrateKbps = 320,
                         isLossless = false
                     ),
                     folderPath = "Online · JioSaavn"
