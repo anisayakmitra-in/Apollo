@@ -283,11 +283,14 @@ fun ApolloApp(controller: ApolloController) {
                 NowPlayingOverlay(
                     state = playback,
                     lyrics = lyrics,
+                    outputConfig = outputConfig,
+                    onUpdateOutputConfig = controller::updateOutputConfig,
                     onClose = { controller.setNowPlayingExpanded(false) },
                     onTogglePlay = controller.engine::togglePlayPause,
                     onSkipNext = controller.engine::skipNext,
                     onSkipPrevious = controller.engine::skipPrevious,
                     onSeek = controller.engine::seekTo,
+                    onVolumeChange = controller.engine::setVolume,
                     onToggleShuffle = { controller.engine.setShuffle(!playback.shuffleEnabled) },
                     onCycleRepeat = controller.engine::cycleRepeatMode,
                     onSelectQueueIndex = { idx -> controller.playTrackFromList(playback.queue, idx) },
@@ -437,6 +440,7 @@ private fun MainTabContent(
                         onUpdateOutputConfig = controller::updateOutputConfig,
                         onUpdateEq = controller::updateEqProfile,
                         onUpdateCrossfade = controller::updateCrossfade,
+                        onVolumeChange = controller.engine::setVolume,
                         onConvertTrack = controller::convertTrackAndPlay,
                         bottomPadding = bottomPadding
                     )

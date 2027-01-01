@@ -1,6 +1,7 @@
 package com.apollo.music.android
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -9,7 +10,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.apollo.music.android.audio.AndroidDualDeckEngine
+import com.apollo.music.android.audio.ApolloPlaybackHub
+import com.apollo.music.android.audio.ApolloPlaybackService
 import com.apollo.music.data.db.createAndroidDatabase
 import com.apollo.music.data.lyrics.LyricsRepository
 import com.apollo.music.data.repository.LibraryRepository
@@ -17,15 +22,22 @@ import com.apollo.music.data.source.AndroidLocalMediaSource
 import com.apollo.music.data.source.MusicSourceRegistry
 import com.apollo.music.ui.ApolloApp
 import com.apollo.music.ui.state.ApolloController
+import com.google.common.util.concurrent.ListenableFuture
 
 class MainActivity : ComponentActivity() {
     private lateinit var engine: AndroidDualDeckEngine
     private lateinit var controller: ApolloController
+    private var mediaControllerFuture: ListenableFuture<MediaController>? = null
 
-    private val audioPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
+    private val permissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val audioPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        if (grants[audioPerm] == true) {
             controller.rescanLibrary()
         }
     }
@@ -45,8 +57,7 @@ class MainActivity : ComponentActivity() {
         }
         val libraryRepo = LibraryRepository(db, registry)
         val lyricsRepo = LyricsRepository(db.lyricsCacheDao(), registry)
-        engine = AndroidDualDeckEngine(applicationContext)
-        com.apollo.music.android.audio.ApolloPlaybackHub.engine = engine
+        engine = ApolloPlaybackHub.getOrCreateEngine(applicationContext)
         controller = ApolloController(
             engine = engine,
             library = libraryRepo,
@@ -68,21 +79,42 @@ class MainActivity : ComponentActivity() {
             )
         )
 
-        requestAudioPermissionIfNeeded()
+        requestRuntimePermissionsIfNeeded()
 
         setContent {
             ApolloApp(controller = controller)
         }
     }
 
-    private fun requestAudioPermissionIfNeeded() {
-        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    override fun onStart() {
+        super.onStart()
+        val sessionToken = SessionToken(this, ComponentName(this, ApolloPlaybackService::class.java))
+        mediaControllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
+    }
+
+    override fun onStop() {
+        mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaControllerFuture = null
+        super.onStop()
+    }
+
+    private fun requestRuntimePermissionsIfNeeded() {
+        val needed = mutableListOf<String>()
+        val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_AUDIO
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
-        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
-            audioPermissionLauncher.launch(permission)
+        if (ContextCompat.checkSelfPermission(this, audioPermission) != PackageManager.PERMISSION_GRANTED) {
+            needed += audioPermission
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (needed.isNotEmpty()) {
+            permissionsLauncher.launch(needed.toTypedArray())
         }
     }
 
@@ -100,10 +132,5 @@ class MainActivity : ComponentActivity() {
                 preferredRefreshRate = bestMode.refreshRate
             }
         }
-    }
-
-    override fun onDestroy() {
-        engine.release()
-        super.onDestroy()
     }
 }

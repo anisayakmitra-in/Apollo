@@ -91,7 +91,7 @@ class GitHubReleaseUpdater(
     }
 
     companion object {
-        const val CURRENT_VERSION = "v0.0.12"
+        const val CURRENT_VERSION = "v0.0.13"
 
         fun isNewerVersion(current: String, latest: String): Boolean {
             val curParts = parseSemver(current)

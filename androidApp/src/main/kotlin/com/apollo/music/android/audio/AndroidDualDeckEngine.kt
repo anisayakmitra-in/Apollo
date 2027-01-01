@@ -59,6 +59,9 @@ class AndroidDualDeckEngine(
     val activePlayer: ExoPlayer
         get() = if (activeIsA) deckA else deckB
 
+    @Volatile
+    var onActiveDeckSwapped: ((ExoPlayer) -> Unit)? = null
+
     private val standbyPlayer: ExoPlayer
         get() = if (activeIsA) deckB else deckA
 
@@ -271,6 +274,7 @@ class AndroidDualDeckEngine(
                 val gains = CrossfadeMath.equalPower(progress)
                 outgoing.volume = baseVol * gains.outgoing
                 incoming.volume = baseVol * gains.incoming
+                _state.update { it.copy(crossfadeProgress = progress) }
                 delay(stepDelay)
             }
             outgoing.stop()
@@ -278,8 +282,14 @@ class AndroidDualDeckEngine(
             activeIsA = !activeIsA
             isCrossfading = false
             _state.update {
-                it.copy(currentIndex = nextIndex, currentTrack = nextTrack)
+                it.copy(
+                    currentIndex = nextIndex,
+                    currentTrack = nextTrack,
+                    activeDeckLabel = if (activeIsA) "Deck A" else "Deck B",
+                    crossfadeProgress = 0f
+                )
             }
+            onActiveDeckSwapped?.invoke(activePlayer)
             onTrackStarted(nextTrack)
         }
     }
@@ -291,6 +301,7 @@ class AndroidDualDeckEngine(
             standbyPlayer.stop()
             standbyPlayer.clearMediaItems()
             isCrossfading = false
+            _state.update { it.copy(crossfadeProgress = 0f) }
         }
     }
 

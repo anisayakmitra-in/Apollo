@@ -5,24 +5,40 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -30,6 +46,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,28 +65,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apollo.music.core.lyrics.ParsedLyrics
+import com.apollo.music.core.model.AudioOutputConfig
 import com.apollo.music.core.model.PlaybackState
 import com.apollo.music.core.model.RepeatMode
 import com.apollo.music.ui.components.ArtworkThumbnail
+import com.apollo.music.ui.components.FullBleedArtwork
 import com.apollo.music.ui.components.springClickable
 import com.apollo.music.ui.theme.ApolloColors
 import com.apollo.music.ui.theme.formatDuration
 import com.apollo.music.ui.visuals.FluidMeshBackdrop
-
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Speed
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private enum class NowPlayingMode { ARTWORK, LYRICS, QUEUE }
 private enum class UtilityDrawer { NONE, SPEED, SLEEP }
@@ -78,11 +91,14 @@ private enum class UtilityDrawer { NONE, SPEED, SLEEP }
 fun NowPlayingOverlay(
     state: PlaybackState,
     lyrics: ParsedLyrics?,
+    outputConfig: AudioOutputConfig = state.outputConfig,
+    onUpdateOutputConfig: (AudioOutputConfig) -> Unit = {},
     onClose: () -> Unit,
     onTogglePlay: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
+    onVolumeChange: (Float) -> Unit = {},
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
@@ -94,10 +110,25 @@ fun NowPlayingOverlay(
     var mode by remember { mutableStateOf(NowPlayingMode.ARTWORK) }
     var activeUtility by remember { mutableStateOf(UtilityDrawer.NONE) }
     var showPipeline by remember { mutableStateOf(false) }
+    var showAmbientOled by remember { mutableStateOf(false) }
     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // Ambient fluid backdrop behind everything
         FluidMeshBackdrop(seed = track.album, artworkUri = track.artworkUri, intensity = 0.85f)
+
+        // Full-bleed edge-to-edge hero artwork in ARTWORK mode
+        if (mode == NowPlayingMode.ARTWORK) {
+            FullBleedArtwork(
+                artworkUri = track.artworkUri,
+                seed = track.album,
+                fadeBottomColor = Color(0xFF0A0A0D),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.56f)
+                    .align(Alignment.TopCenter)
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -105,7 +136,7 @@ fun NowPlayingOverlay(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .displayCutoutPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top bar
@@ -120,11 +151,12 @@ fun NowPlayingOverlay(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.34f))
                         .clickable { showPipeline = true }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
-                    Text("NOW PLAYING", fontSize = 10.sp, letterSpacing = 2.sp, color = Color.White.copy(alpha = 0.7f))
+                    Text("NOW PLAYING", fontSize = 9.sp, letterSpacing = 2.sp, color = Color.White.copy(alpha = 0.78f))
                     Text(
                         text = "${track.quality.badgeLabel()} ↗",
                         fontSize = 11.sp,
@@ -132,55 +164,24 @@ fun NowPlayingOverlay(
                         color = if (track.quality.isLossless) ApolloColors.LosslessMint else ApolloColors.SolarGold
                     )
                 }
-                Row {
-                    IconButton(onClick = {
-                        mode = if (mode == NowPlayingMode.LYRICS) NowPlayingMode.ARTWORK else NowPlayingMode.LYRICS
-                    }) {
-                        Icon(
-                            Icons.Rounded.Lyrics,
-                            contentDescription = "Lyrics",
-                            tint = if (mode == NowPlayingMode.LYRICS) ApolloColors.SolarGold else Color.White.copy(alpha = 0.75f)
-                        )
-                    }
-                    IconButton(onClick = {
-                        mode = if (mode == NowPlayingMode.QUEUE) NowPlayingMode.ARTWORK else NowPlayingMode.QUEUE
-                    }) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.QueueMusic,
-                            contentDescription = "Queue",
-                            tint = if (mode == NowPlayingMode.QUEUE) ApolloColors.SolarGold else Color.White.copy(alpha = 0.75f)
-                        )
-                    }
+                IconButton(onClick = { showAmbientOled = true }) {
+                    Icon(
+                        Icons.Rounded.NightsStay,
+                        contentDescription = "OLED Ambient Mode",
+                        tint = Color.White.copy(alpha = 0.85f)
+                    )
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
-            // Main center area: Breathing Artwork (responsive to screen height/width), Synced Lyrics, or Up Next Queue
-            val artScale by androidx.compose.animation.core.animateFloatAsState(
-                targetValue = if (state.isPlaying) 1.0f else 0.91f,
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                    stiffness = androidx.compose.animation.core.Spring.StiffnessLow
-                )
-            )
+            // Center flexible stage: Full-bleed open canvas (ARTWORK), Synced Lyrics, or Queue
             BoxWithConstraints(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                val responsiveArtSize = minOf(maxWidth, maxHeight, 300.dp)
                 when (mode) {
                     NowPlayingMode.ARTWORK -> {
-                        ArtworkThumbnail(
-                            artworkUri = track.artworkUri,
-                            seed = track.album,
-                            size = responsiveArtSize,
-                            cornerRadius = 26.dp,
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = artScale
-                                scaleY = artScale
-                            }
-                        )
+                        // Full-bleed hero is already behind — leave clean breathing space so album art shines!
+                        Spacer(Modifier.fillMaxSize())
                     }
                     NowPlayingMode.LYRICS -> {
                         SyncedLyricsPanel(
@@ -199,13 +200,11 @@ fun NowPlayingOverlay(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-
             // Track title + artist + inline live lyric line
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -222,12 +221,12 @@ fun NowPlayingOverlay(
                     if (i >= 0) l.lines.getOrNull(i)?.text else null
                 }
                 if (!activeLyricLine.isNullOrBlank() && mode == NowPlayingMode.ARTWORK) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = "$activeLyricLine  ›",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = ApolloColors.SolarGold.copy(alpha = 0.92f),
+                        color = ApolloColors.SolarGold.copy(alpha = 0.94f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable { mode = NowPlayingMode.LYRICS }
@@ -235,20 +234,30 @@ fun NowPlayingOverlay(
                 }
             }
 
-            // Sleek Pill Scrubber (Apollo feel)
+            // Sleek Pill Scrubber
             Spacer(Modifier.height(10.dp))
             com.apollo.music.ui.components.SleekPillScrubber(
                 progress = progress,
                 onSeekFraction = { frac -> onSeek((frac * state.durationMs).toLong()) },
                 accentColor = Color.White
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(formatDuration(state.positionMs), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                Text(
+                    text = state.activeDevice.specSummary(),
+                    fontSize = 10.sp,
+                    color = ApolloColors.SolarGold.copy(alpha = 0.85f),
+                    modifier = Modifier.clickable { showPipeline = true }
+                )
                 Text("-${formatDuration((state.durationMs - state.positionMs).coerceAtLeast(0L))}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
             }
 
-            // Transport controls with spring press physics
-            Spacer(Modifier.height(12.dp))
+            // Transport controls
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -266,7 +275,7 @@ fun NowPlayingOverlay(
                 }
                 Box(
                     modifier = Modifier
-                        .size(68.dp)
+                        .size(66.dp)
                         .clip(CircleShape)
                         .background(Color.White)
                         .springClickable(onClick = onTogglePlay),
@@ -291,80 +300,43 @@ fun NowPlayingOverlay(
                 }
             }
 
-            // Compact Utility Row: Playback Speed & Sleep Timer
-            Spacer(Modifier.height(10.dp))
+            // Inline Volume Bar
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val speedLabel = if (kotlin.math.abs(state.playbackSpeed - 1.0f) < 0.01f) {
-                    "1.0x"
-                } else {
-                    "${state.playbackSpeed}x"
-                }
-                val speedActive = kotlin.math.abs(state.playbackSpeed - 1.0f) >= 0.01f || activeUtility == UtilityDrawer.SPEED
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (speedActive) ApolloColors.SolarGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, if (speedActive) ApolloColors.SolarGold.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-                        .clickable {
-                            activeUtility = if (activeUtility == UtilityDrawer.SPEED) UtilityDrawer.NONE else UtilityDrawer.SPEED
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Speed,
-                        contentDescription = "Playback Speed",
-                        tint = if (speedActive) ApolloColors.SolarGold else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(15.dp)
+                Icon(
+                    Icons.AutoMirrored.Rounded.VolumeDown,
+                    contentDescription = "Volume Down",
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
+                )
+                Slider(
+                    value = state.volume,
+                    onValueChange = onVolumeChange,
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f).height(26.dp),
+                    colors = SliderDefaults.colors(
+                        activeTrackColor = Color.White.copy(alpha = 0.9f),
+                        inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                        thumbColor = Color.White
                     )
-                    Text(
-                        text = speedLabel,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (speedActive) ApolloColors.SolarGold else Color.White.copy(alpha = 0.9f)
-                    )
-                }
-
-                Spacer(Modifier.width(10.dp))
-
-                val sleepRem = state.sleepTimerRemainingMs
-                val sleepActive = sleepRem != null || activeUtility == UtilityDrawer.SLEEP
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (sleepActive) ApolloColors.SolarGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, if (sleepActive) ApolloColors.SolarGold.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-                        .clickable {
-                            activeUtility = if (activeUtility == UtilityDrawer.SLEEP) UtilityDrawer.NONE else UtilityDrawer.SLEEP
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Bedtime,
-                        contentDescription = "Sleep Timer",
-                        tint = if (sleepActive) ApolloColors.SolarGold else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = if (sleepRem != null) "Sleep ${formatDuration(sleepRem)}" else "Sleep",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (sleepActive) ApolloColors.SolarGold else Color.White.copy(alpha = 0.9f)
-                    )
-                }
+                )
+                Icon(
+                    Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = "Volume Up",
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
+            // Optional expandable Speed / Sleep drawer
             if (activeUtility == UtilityDrawer.SPEED) {
-                Spacer(Modifier.height(8.dp))
                 val speedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                ) {
                     items(speedPresets) { spd ->
                         val selected = kotlin.math.abs(state.playbackSpeed - spd) < 0.01f
                         Text(
@@ -384,7 +356,6 @@ fun NowPlayingOverlay(
                     }
                 }
             } else if (activeUtility == UtilityDrawer.SLEEP) {
-                Spacer(Modifier.height(8.dp))
                 val sleepPresets = listOf(
                     "Off" to null,
                     "15m" to 15 * 60_000L,
@@ -392,7 +363,10 @@ fun NowPlayingOverlay(
                     "45m" to 45 * 60_000L,
                     "60m" to 60 * 60_000L
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                ) {
                     items(sleepPresets) { (label, ms) ->
                         val selected = (ms == null && state.sleepTimerRemainingMs == null)
                         Text(
@@ -413,21 +387,218 @@ fun NowPlayingOverlay(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            // Clean Bottom Utility Row: Lyrics · Speed · Pipeline/Output · Sleep · Queue
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = {
+                    mode = if (mode == NowPlayingMode.LYRICS) NowPlayingMode.ARTWORK else NowPlayingMode.LYRICS
+                }) {
+                    Icon(
+                        Icons.Rounded.Lyrics,
+                        contentDescription = "Lyrics",
+                        tint = if (mode == NowPlayingMode.LYRICS) ApolloColors.SolarGold else Color.White.copy(alpha = 0.72f)
+                    )
+                }
+                IconButton(onClick = {
+                    activeUtility = if (activeUtility == UtilityDrawer.SPEED) UtilityDrawer.NONE else UtilityDrawer.SPEED
+                }) {
+                    Icon(
+                        Icons.Rounded.Speed,
+                        contentDescription = "Playback Speed",
+                        tint = if (kotlin.math.abs(state.playbackSpeed - 1f) > 0.01f || activeUtility == UtilityDrawer.SPEED) ApolloColors.SolarGold else Color.White.copy(alpha = 0.72f)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.09f))
+                        .clickable { showPipeline = true }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Headphones,
+                        contentDescription = "Output Device",
+                        tint = ApolloColors.SolarGold,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = state.activeDevice.name,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = {
+                    activeUtility = if (activeUtility == UtilityDrawer.SLEEP) UtilityDrawer.NONE else UtilityDrawer.SLEEP
+                }) {
+                    Icon(
+                        Icons.Rounded.Bedtime,
+                        contentDescription = "Sleep Timer",
+                        tint = if (state.sleepTimerRemainingMs != null || activeUtility == UtilityDrawer.SLEEP) ApolloColors.SolarGold else Color.White.copy(alpha = 0.72f)
+                    )
+                }
+                IconButton(onClick = {
+                    mode = if (mode == NowPlayingMode.QUEUE) NowPlayingMode.ARTWORK else NowPlayingMode.QUEUE
+                }) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = "Queue",
+                        tint = if (mode == NowPlayingMode.QUEUE) ApolloColors.SolarGold else Color.White.copy(alpha = 0.72f)
+                    )
+                }
+            }
         }
 
         if (showPipeline) {
             com.apollo.music.ui.components.AudioPipelineModal(
                 state = state,
+                outputConfig = outputConfig,
+                onUpdateOutputConfig = onUpdateOutputConfig,
                 onDismiss = { showPipeline = false }
+            )
+        }
+
+        if (showAmbientOled) {
+            AmbientOledStandByOverlay(
+                state = state,
+                onTogglePlay = onTogglePlay,
+                onSkipPrevious = onSkipPrevious,
+                onSkipNext = onSkipNext,
+                onExit = { showAmbientOled = false }
             )
         }
     }
 }
 
 /**
- * synced lyrics renderer with depth-of-field blur on inactive lines,
- * spring active-line scaling, word-by-word solar highlight, and tap-to-seek.
+ * Pure #000000 OLED Ambient / StandBy Mode with subtle anti-burn-in pixel shift,
+ * minimalist live clock, song title/artist, thin Solar Gold progress bar, and minimal controls.
+ */
+@Composable
+private fun AmbientOledStandByOverlay(
+    state: PlaybackState,
+    onTogglePlay: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onExit: () -> Unit
+) {
+    val track = state.currentTrack ?: return
+    val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+    var clockText by remember { mutableStateOf("") }
+    var shiftStep by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        while (true) {
+            clockText = fmt.format(Date())
+            delay(15_000L)
+            shiftStep = (shiftStep + 1) % 6
+        }
+    }
+
+    val shiftOffsets = listOf(0 to 0, 6 to -4, -5 to 5, 4 to 6, -6 to -3, 3 to -6)
+    val (ox, oy) = shiftOffsets[shiftStep]
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(onClick = onExit)
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(x = ox.dp, y = oy.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = clockText.ifBlank { "--:--" },
+                fontSize = 68.sp,
+                fontWeight = FontWeight.Thin,
+                letterSpacing = 2.sp,
+                color = Color.White.copy(alpha = 0.88f)
+            )
+            Text(
+                text = "APOLLO AMBIENT · ${state.activeDevice.name}",
+                fontSize = 10.sp,
+                letterSpacing = 2.sp,
+                color = ApolloColors.SolarGold.copy(alpha = 0.72f)
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = track.title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = track.artist,
+                fontSize = 13.sp,
+                color = Color.White.copy(alpha = 0.55f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            // Thin OLED progress line
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.75f)
+                    .height(2.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .background(ApolloColors.SolarGold.copy(alpha = 0.85f))
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                IconButton(onClick = onSkipPrevious) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White.copy(alpha = 0.7f))
+                }
+                IconButton(onClick = onTogglePlay) {
+                    Icon(
+                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = "Play/Pause",
+                        tint = ApolloColors.SolarGold,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+                IconButton(onClick = onSkipNext) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White.copy(alpha = 0.7f))
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "Tap anywhere to exit Ambient Mode",
+                fontSize = 11.sp,
+                color = Color.White.copy(alpha = 0.30f)
+            )
+        }
+    }
+}
+
+/**
+ * Synced lyrics renderer with spring active-line scaling, word-by-word solar highlight, and tap-to-seek.
  */
 @Composable
 fun SyncedLyricsPanel(

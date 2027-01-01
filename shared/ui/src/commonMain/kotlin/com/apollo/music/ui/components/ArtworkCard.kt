@@ -52,3 +52,51 @@ fun ArtworkThumbnail(
         }
     }
 }
+
+/**
+ * Edge-to-edge full-bleed album artwork hero for the Now Playing screen,
+ * seamlessly fading into the ambient OLED backdrop below.
+ */
+@Composable
+fun FullBleedArtwork(
+    artworkUri: String?,
+    seed: String?,
+    fadeBottomColor: Color = Color.Black,
+    modifier: Modifier = Modifier
+) {
+    val (c1, c2) = trackAccentColors(seed)
+    Box(
+        modifier = modifier
+            .background(Brush.linearGradient(listOf(c1.copy(alpha = 0.9f), c2))),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.MusicNote,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.28f),
+            modifier = Modifier.size(96.dp)
+        )
+        if (!artworkUri.isNullOrBlank()) {
+            AsyncImage(
+                model = artworkUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        // Subtle top vignette for status bar readability
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.55f),
+                        0.22f to Color.Transparent,
+                        0.58f to Color.Transparent,
+                        0.86f to fadeBottomColor.copy(alpha = 0.82f),
+                        1.0f to fadeBottomColor
+                    )
+                )
+        )
+    }
+}

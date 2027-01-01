@@ -85,15 +85,28 @@ enum class OutputDeviceType {
 data class OutputDeviceInfo(
     val key: String,
     val name: String,
-    val type: OutputDeviceType
-)
+    val type: OutputDeviceType,
+    val maxSampleRateHz: Int = 48000,
+    val maxBitDepth: Int = 16,
+    val supportedSampleRates: List<Int> = emptyList(),
+    val supportsBitPerfectUsb: Boolean = false,
+    val supportsDsd: Boolean = false
+) {
+    fun specSummary(): String {
+        val khz = if (maxSampleRateHz % 1000 == 0) "${maxSampleRateHz / 1000} kHz" else "${maxSampleRateHz / 1000}.${(maxSampleRateHz % 1000) / 100} kHz"
+        val usbTag = if (supportsBitPerfectUsb) " · Bit-Perfect USB" else ""
+        val dsdTag = if (supportsDsd) " · DSD" else ""
+        return "${maxBitDepth}-bit / $khz$usbTag$dsdTag"
+    }
+}
 
 @Serializable
 enum class PreferredCodec(val label: String, val detail: String) {
     AUTO("Auto (Best Available)", "Selects highest-fidelity stream automatically"),
-    FLAC("FLAC (Lossless)", "Free Lossless Audio Codec · up to 24-bit/192 kHz"),
-    ALAC("ALAC (Lossless)", "Apple Lossless Audio Codec · 16/24-bit"),
-    WAV("WAV / Linear PCM", "Uncompressed studio PCM stream"),
+    FLAC("FLAC (Lossless)", "Free Lossless Audio Codec · up to 32-bit/768 kHz"),
+    ALAC("ALAC (Lossless)", "Lossless Audio Codec · 16/24-bit"),
+    WAV("WAV / Linear PCM", "Uncompressed studio PCM · up to 32-bit/768 kHz"),
+    DSD_DOP("DSD64–512 (DoP / Direct)", "Direct Stream Digital · 1-bit Master DAC Audio"),
     OPUS("Opus (Transparent)", "Low-latency high-efficiency perceptual codec"),
     AAC("AAC-LC / HE-AAC", "Advanced Audio Coding · 256–320 kbps"),
     MP3("MP3 (MPEG-1 Layer III)", "Universal compatibility · up to 320 kbps"),
@@ -106,13 +119,18 @@ enum class TargetSampleRate(val label: String, val hz: Int) {
     HZ_44100("44.1 kHz (CD)", 44100),
     HZ_48000("48.0 kHz (Studio)", 48000),
     HZ_96000("96.0 kHz (Hi-Res)", 96000),
-    HZ_192000("192.0 kHz (Master)", 192000)
+    HZ_192000("192.0 kHz (Master)", 192000),
+    HZ_352800("352.8 kHz (DXD)", 352800),
+    HZ_384000("384.0 kHz (Ultra Hi-Res)", 384000),
+    HZ_768000("768.0 kHz (Master DAC)", 768000)
 }
 
 @Serializable
 enum class AudioPipelineMode(val label: String) {
     BIT_EXACT("Bit-Exact Passthrough"),
+    USB_DAC_BIT_PERFECT("USB DAC Bit-Perfect Direct"),
     FLOAT32_DSP("Float32 Precision DSP"),
+    PCM_32BIT("32-bit Master PCM"),
     PCM_24BIT("24-bit Packed PCM"),
     PCM_16BIT("16-bit Standard PCM")
 }
@@ -121,7 +139,8 @@ enum class AudioPipelineMode(val label: String) {
 data class AudioOutputConfig(
     val preferredCodec: PreferredCodec = PreferredCodec.AUTO,
     val targetSampleRate: TargetSampleRate = TargetSampleRate.NATIVE,
-    val pipelineMode: AudioPipelineMode = AudioPipelineMode.FLOAT32_DSP
+    val pipelineMode: AudioPipelineMode = AudioPipelineMode.FLOAT32_DSP,
+    val safeVolumeGuardEnabled: Boolean = true
 )
 
 @Serializable
@@ -194,7 +213,9 @@ data class PlaybackState(
     val activeDevice: OutputDeviceInfo = OutputDeviceInfo("default", "System Output", OutputDeviceType.SPEAKER),
     val activeEqProfile: EqProfile = EqProfile(),
     val isBitExactBypass: Boolean = true,
-    val sleepTimerRemainingMs: Long? = null
+    val sleepTimerRemainingMs: Long? = null,
+    val activeDeckLabel: String = "Deck A",
+    val crossfadeProgress: Float = 0f
 )
 
 /**
