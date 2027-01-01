@@ -41,10 +41,7 @@ class OnlineCatalogService(
      * Ensures an online track carries a direct playable audio stream URL before playback.
      */
     suspend fun resolvePlayableTrack(track: Track): Track {
-        if (track.uri.endsWith(".mp4", ignoreCase = true) ||
-            track.uri.contains("aac.saavncdn.com") ||
-            track.uri.contains("googlevideo.com")
-        ) {
+        if (!needsStreamResolution(track)) {
             return track
         }
 
@@ -62,5 +59,27 @@ class OnlineCatalogService(
         }
 
         return track
+    }
+
+    companion object {
+        /**
+         * Returns true when a track still carries a symbolic online URI (e.g., `jiosaavn://` or
+         * `youtube.com/watch`) that needs direct stream URL resolution before passing to a player.
+         */
+        fun needsStreamResolution(track: Track): Boolean {
+            val uri = track.uri
+            if (uri.startsWith("file://", ignoreCase = true) ||
+                uri.startsWith("content://", ignoreCase = true) ||
+                uri.endsWith(".mp4", ignoreCase = true) ||
+                uri.contains("aac.saavncdn.com", ignoreCase = true) ||
+                uri.contains("googlevideo.com", ignoreCase = true)
+            ) {
+                return false
+            }
+            return track.sourceId.startsWith("jiosaavn:") ||
+                track.sourceId == "ytmusic_innertube" ||
+                uri.startsWith("jiosaavn://", ignoreCase = true) ||
+                uri.contains("youtube.com/watch", ignoreCase = true)
+        }
     }
 }

@@ -160,6 +160,7 @@ class ApolloController(
                     } else {
                         library.recordPlay(track.id)
                         _currentLyrics.value = lyricsRepository.getLyrics(track)
+                        preResolveInBackground(st.queue.getOrNull(st.currentIndex + 1))
                     }
                 }
         }
@@ -369,17 +370,24 @@ class ApolloController(
 
     fun playTrackFromList(list: List<Track>, index: Int) {
         val target = list.getOrNull(index) ?: return
-        val needsResolve = target.sourceId.startsWith("jiosaavn:") ||
-            target.sourceId == "ytmusic_innertube" ||
-            target.uri.contains("youtube.com/watch")
-        if (!needsResolve) {
+        val nextTrack = list.getOrNull(index + 1)
+        if (!com.apollo.music.data.source.OnlineCatalogService.needsStreamResolution(target)) {
             engine.playQueue(list, index)
+            preResolveInBackground(nextTrack)
             return
         }
         scope.launch {
             val resolvedTarget = runCatching { onlineCatalog.resolvePlayableTrack(target) }.getOrDefault(target)
             val updatedQueue = list.toMutableList().apply { this[index] = resolvedTarget }
             engine.playQueue(updatedQueue, index)
+            preResolveInBackground(nextTrack)
+        }
+    }
+
+    private fun preResolveInBackground(track: Track?) {
+        if (track == null || !com.apollo.music.data.source.OnlineCatalogService.needsStreamResolution(track)) return
+        scope.launch {
+            runCatching { onlineCatalog.resolvePlayableTrack(track) }
         }
     }
 
