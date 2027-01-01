@@ -299,6 +299,7 @@ private fun MainTabContent(
         val themeMode by controller.themeMode.collectAsState()
         val outputConfig by controller.outputConfig.collectAsState()
         val conversionStatus by controller.conversionStatus.collectAsState()
+        val backupStatus by controller.backupStatus.collectAsState()
         val updateResult by controller.updateResult.collectAsState()
         SettingsScreen(
             appearance = appearance,
@@ -308,6 +309,7 @@ private fun MainTabContent(
             toleranceSec = toleranceSec,
             currentTrack = playback.currentTrack,
             conversionStatus = conversionStatus,
+            backupStatus = backupStatus,
             updateResult = updateResult,
             onSelectAppearance = controller::setAppearance,
             onSelectThemeMode = controller::setThemeMode,
@@ -319,6 +321,7 @@ private fun MainTabContent(
             onToleranceChange = controller::updateTrackLengthTolerance,
             onRescan = controller::rescanLibrary,
             onConvertTrack = controller::convertTrackAndPlay,
+            onExportBackup = controller::exportBackup,
             onCheckForUpdates = controller::checkForUpdates,
             onOpenUpdateUrl = controller::openUpdateUrl,
             onOpenAudioLab = { controller.selectTab(NavTab.DSP) },
@@ -332,6 +335,7 @@ private fun MainTabContent(
     val isLoadingOnlineHome by controller.isLoadingOnlineHome.collectAsState()
     val onlineSearchResults by controller.onlineSearchResults.collectAsState()
     val isSearchingOnline by controller.isSearchingOnline.collectAsState()
+    val downloadStatus by controller.downloadStatus.collectAsState()
     val exploreTracks by controller.exploreTracks.collectAsState()
     val activeExploreCategory by controller.activeExploreCategory.collectAsState()
     val isLoadingExplore by controller.isLoadingExplore.collectAsState()
@@ -383,11 +387,13 @@ private fun MainTabContent(
             tracks = tracks,
             onlineResults = onlineSearchResults,
             isSearchingOnline = isSearchingOnline,
+            downloadStatus = downloadStatus,
             currentTrackId = playback.currentTrack?.id,
             onQueryChange = controller::updateSearchQuery,
             onPlayTrack = controller::playTrackFromList,
             onToggleLike = controller::toggleLike,
             onTogglePin = controller::togglePinTrack,
+            onDownloadTrack = controller::downloadTrack,
             bottomPadding = bottomPadding
         )
         NavTab.DSP -> {

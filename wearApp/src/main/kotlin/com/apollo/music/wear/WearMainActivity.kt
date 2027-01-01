@@ -1,6 +1,8 @@
 package com.apollo.music.wear
 
+import android.content.ContentUris
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.LinearEasing
@@ -33,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,53 +51,121 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
 import com.apollo.music.core.model.AudioQualityInfo
 import com.apollo.music.core.model.Track
 import kotlinx.coroutines.delay
 
 /**
  * Standalone Wear OS entry point for Apollo.
- * Circular pure-OLED watch interface with outer sweeping progress ring,
- * spinning artwork disc, tactile transport controls, and quick EQ toggle.
+ * Scans local watch audio via MediaStore and plays directly through Media3 ExoPlayer,
+ * falling back cleanly to the showcase queue when no local files are present on the watch.
  */
 class WearMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val localTracks = scanWatchMediaStore()
         setContent {
-            ApolloWearScreen()
+            ApolloWearScreen(initialTracks = localTracks)
         }
     }
+
+    private fun scanWatchMediaStore(): List<Track> = runCatching {
+        val list = mutableListOf<Track>()
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DURATION
+        )
+        contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            null,
+            "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            while (cursor.moveToNext() && list.size < 50) {
+                val id = cursor.getLong(idCol)
+                val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
+                list += Track(
+                    id = "wear_local:$id",
+                    title = cursor.getString(titleCol).orEmpty().ifBlank { "Unknown" },
+                    artist = cursor.getString(artistCol).orEmpty().ifBlank { "Unknown Artist" },
+                    album = cursor.getString(albumCol).orEmpty().ifBlank { "Watch Library" },
+                    durationMs = cursor.getLong(durCol).coerceAtLeast(1_000L),
+                    uri = uri,
+                    quality = AudioQualityInfo("PCM", isLossless = false)
+                )
+            }
+        }
+        list
+    }.getOrDefault(emptyList())
 }
 
 @Composable
-private fun ApolloWearScreen() {
-    val tracks = remember {
-        listOf(
-            Track(id = "w1", title = "Golden Lyre", artist = "Solaris Collective", album = "Too Close to the Sun", durationMs = 234_000L, uri = "wear://1", quality = AudioQualityInfo("FLAC", 24, 96000, isLossless = true)),
-            Track(id = "w2", title = "Aegean Horizon", artist = "Kestrel & Drift", album = "Nocturne Glass", durationMs = 212_000L, uri = "wear://2", quality = AudioQualityInfo("FLAC", 24, 48000, isLossless = true)),
-            Track(id = "w3", title = "Obsidian Rain", artist = "Nyx Architecture", album = "Studio Master", durationMs = 198_000L, uri = "wear://3", quality = AudioQualityInfo("OPUS", bitrateKbps = 320, isLossless = false))
-        )
+private fun ApolloWearScreen(initialTracks: List<Track>) {
+    val context = LocalContext.current
+    val tracks = remember(initialTracks) {
+        initialTracks.ifEmpty {
+            listOf(
+                Track(id = "w1", title = "Golden Lyre", artist = "Solaris Collective", album = "Too Close to the Sun", durationMs = 234_000L, uri = "wear://1", quality = AudioQualityInfo("FLAC", 24, 96000, isLossless = true)),
+                Track(id = "w2", title = "Aegean Horizon", artist = "Kestrel & Drift", album = "Nocturne Glass", durationMs = 212_000L, uri = "wear://2", quality = AudioQualityInfo("FLAC", 24, 48000, isLossless = true)),
+                Track(id = "w3", title = "Obsidian Rain", artist = "Nyx Architecture", album = "Studio Master", durationMs = 198_000L, uri = "wear://3", quality = AudioQualityInfo("OPUS", bitrateKbps = 320, isLossless = false))
+            )
+        }
+    }
+
+    val player = remember { ExoPlayer.Builder(context).build() }
+    DisposableEffect(player) {
+        onDispose { player.release() }
     }
 
     var trackIdx by remember { mutableIntStateOf(0) }
-    var isPlaying by remember { mutableStateOf(true) }
+    var isPlaying by remember { mutableStateOf(false) }
     var eqEnabled by remember { mutableStateOf(true) }
-    var positionMs by remember { mutableLongStateOf(42_000L) }
+    var positionMs by remember { mutableLongStateOf(0L) }
 
     val track = tracks[trackIdx]
-    val progress = (positionMs.toFloat() / track.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-    val accent = Color(0xFFF5A623)
+    val isPlayableLocal = track.uri.startsWith("content://") || track.uri.startsWith("file://") || track.uri.startsWith("http")
+
+    LaunchedEffect(trackIdx) {
+        if (isPlayableLocal) {
+            player.setMediaItem(MediaItem.fromUri(track.uri))
+            player.prepare()
+            if (isPlaying) player.play()
+        }
+        positionMs = 0L
+    }
 
     LaunchedEffect(isPlaying, trackIdx) {
+        if (isPlayableLocal) {
+            if (isPlaying) player.play() else player.pause()
+        }
         while (isPlaying) {
             delay(500L)
-            positionMs = (positionMs + 500L) % track.durationMs
+            positionMs = if (isPlayableLocal) {
+                player.currentPosition.coerceAtLeast(0L)
+            } else {
+                (positionMs + 500L) % track.durationMs.coerceAtLeast(1_000L)
+            }
         }
     }
+
+    val progress = (positionMs.toFloat() / track.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    val accent = Color(0xFFF5A623)
 
     val infinite = rememberInfiniteTransition()
     val angle by infinite.animateFloat(
@@ -109,7 +180,6 @@ private fun ApolloWearScreen() {
             .background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        // Outer circular watch progress ring
         Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
             drawArc(
                 color = Color.White.copy(alpha = 0.14f),
@@ -135,14 +205,13 @@ private fun ApolloWearScreen() {
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
             Text(
-                text = "APOLLO WEAR",
+                text = if (initialTracks.isNotEmpty()) "APOLLO WEAR · ${initialTracks.size}" else "APOLLO WEAR",
                 fontSize = 9.sp,
                 letterSpacing = 2.sp,
                 fontWeight = FontWeight.Bold,
                 color = accent
             )
 
-            // Spinning vinyl/artwork emblem
             Box(
                 modifier = Modifier
                     .size(46.dp)
@@ -173,7 +242,6 @@ private fun ApolloWearScreen() {
                 )
             }
 
-            // Tactile watch transport controls
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -213,7 +281,6 @@ private fun ApolloWearScreen() {
                 }
             }
 
-            // Quick EQ Bypass pill
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))

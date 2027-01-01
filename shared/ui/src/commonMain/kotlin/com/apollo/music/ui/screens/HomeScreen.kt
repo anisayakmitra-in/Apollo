@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -361,13 +362,15 @@ fun TrackRow(
     isActive: Boolean,
     onClick: () -> Unit,
     onToggleLike: () -> Unit,
-    onTogglePin: () -> Unit
+    onTogglePin: () -> Unit,
+    onDownload: (() -> Unit)? = null
 ) {
+    val tokens = LocalApolloTokens.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isActive) ApolloColors.SolarGold.copy(alpha = 0.12f) else Color.Transparent)
+            .background(if (isActive) tokens.accent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -378,7 +381,7 @@ fun TrackRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isActive) ApolloColors.SolarGold else ApolloColors.TextPrimary,
+                color = if (isActive) tokens.accent else tokens.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -386,7 +389,7 @@ fun TrackRow(
                 Text(
                     text = "${track.artist} · ${track.album}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApolloColors.TextSecondary,
+                    color = tokens.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -410,18 +413,28 @@ fun TrackRow(
             Text(
                 text = formatDuration(track.durationMs),
                 fontSize = 12.sp,
-                color = ApolloColors.TextSecondary,
+                color = tokens.textSecondary,
                 modifier = Modifier.padding(horizontal = 6.dp)
             )
         }
+        if (onDownload != null) {
+            IconButton(onClick = onDownload, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Rounded.Download,
+                    contentDescription = "Download Offline",
+                    tint = tokens.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
         IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Rounded.PushPin, contentDescription = "Pin", tint = ApolloColors.TextSecondary, modifier = Modifier.size(16.dp))
+            Icon(Icons.Rounded.PushPin, contentDescription = "Pin", tint = tokens.textSecondary, modifier = Modifier.size(16.dp))
         }
         IconButton(onClick = onToggleLike, modifier = Modifier.size(34.dp)) {
             Icon(
                 imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = "Like",
-                tint = if (track.isLiked) ApolloColors.SolarEmber else ApolloColors.TextSecondary,
+                tint = if (track.isLiked) ApolloColors.SolarEmber else tokens.textSecondary,
                 modifier = Modifier.size(18.dp)
             )
         }

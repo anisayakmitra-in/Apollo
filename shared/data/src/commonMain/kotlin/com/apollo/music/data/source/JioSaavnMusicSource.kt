@@ -38,6 +38,9 @@ class JioSaavnMusicSource(
 
     suspend fun searchSongs(query: String, limit: Int = 20): List<Track> = runCatching {
         val resp = client.get("https://www.jiosaavn.com/api.php") {
+            headers.append("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+            headers.append("Accept", "application/json")
+            headers.append("X-Forwarded-For", "49.36.0.1")
             parameter("__call", "search.getResults")
             parameter("_format", "json")
             parameter("_marker", "0")
@@ -57,6 +60,9 @@ class JioSaavnMusicSource(
      */
     suspend fun resolveStreamUrl(songId: String): String? = runCatching {
         val resp = client.get("https://www.jiosaavn.com/api.php") {
+            headers.append("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+            headers.append("Accept", "application/json")
+            headers.append("X-Forwarded-For", "49.36.0.1")
             parameter("__call", "song.getDetails")
             parameter("_format", "json")
             parameter("_marker", "0")

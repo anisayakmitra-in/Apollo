@@ -46,141 +46,47 @@ data class ApolloDesignTokens(
 )
 
 val LocalApolloTokens = staticCompositionLocalOf {
-    tokensFor(ApolloAppearance.OBSIDIAN, isLight = false)
+    tokensFor(ApolloAppearance.SOLAR_NOIR, isLight = false)
 }
 
 fun tokensFor(appearance: ApolloAppearance, isLight: Boolean = false): ApolloDesignTokens =
     if (!isLight) {
-        when (appearance) {
-            ApolloAppearance.OBSIDIAN -> ApolloDesignTokens(
-                appearance = appearance,
-                isLight = false,
-                background = Color(0xFF000000),
-                surface = Color(0xFF0D0D12),
-                surfaceElevated = Color(0xFF16161E),
-                chromeTint = Color(0xEE0A0A0D),
-                border = Color(0x28F5A623),
-                accent = Color(0xFFF5A623),
-                onAccent = Color(0xFF100A02),
-                textPrimary = Color(0xFFF6F6FA),
-                textSecondary = Color(0xFF9E9EB0),
-                cardRadius = 16.dp,
-                pillRadius = 28.dp
-            )
-            ApolloAppearance.LIQUID_GLASS -> ApolloDesignTokens(
-                appearance = appearance,
-                isLight = false,
-                background = Color(0xFF080B14),
-                surface = Color(0x24FFFFFF),
-                surfaceElevated = Color(0x33FFFFFF),
-                chromeTint = Color(0x38FFFFFF),
-                border = Color(0x48FFFFFF),
-                accent = Color(0xFF7DD3FC),
-                onAccent = Color(0xFF082F49),
-                textPrimary = Color(0xFFF8FAFC),
-                textSecondary = Color(0xFFCBD5E1),
-                cardRadius = 22.dp,
-                pillRadius = 32.dp
-            )
-            ApolloAppearance.DOT_MATRIX -> ApolloDesignTokens(
-                appearance = appearance,
-                isLight = false,
-                background = Color(0xFF050505),
-                surface = Color(0xFF0C0C0C),
-                surfaceElevated = Color(0xFF161616),
-                chromeTint = Color(0xF00A0A0A),
-                border = Color(0x45FFFFFF),
-                accent = Color(0xFFD71921),
-                onAccent = Color.White,
-                textPrimary = Color(0xFFFFFFFF),
-                textSecondary = Color(0xFFA1A1AA),
-                cardRadius = 8.dp,
-                pillRadius = 10.dp
-            )
-            ApolloAppearance.MATERIAL_DYNAMIC -> ApolloDesignTokens(
-                appearance = appearance,
-                isLight = false,
-                background = Color(0xFF141218),
-                surface = Color(0xFF211F2A),
-                surfaceElevated = Color(0xFF2B2836),
-                chromeTint = Color(0xF22B2836),
-                border = Color(0x26D0BCFF),
-                accent = Color(0xFFD0BCFF),
-                onAccent = Color(0xFF381E72),
-                textPrimary = Color(0xFFE6E0E9),
-                textSecondary = Color(0xFFCAC4D0),
-                cardRadius = 26.dp,
-                pillRadius = 34.dp
-            )
-        }
+        ApolloDesignTokens(
+            appearance = appearance,
+            isLight = false,
+            background = Color(0xFF000000),
+            surface = Color(0xFF0D0D12),
+            surfaceElevated = Color(0xFF16161E),
+            chromeTint = Color(0xEE0A0A0D),
+            border = Color(0x28F5A623),
+            accent = Color(0xFFF5A623),
+            onAccent = Color(0xFF100A02),
+            textPrimary = Color(0xFFF6F6FA),
+            textSecondary = Color(0xFF9E9EB0),
+            cardRadius = 16.dp,
+            pillRadius = 28.dp
+        )
     } else {
-        when (appearance) {
-            ApolloAppearance.OBSIDIAN -> ApolloDesignTokens(
-                appearance = appearance,
-                isLight = true,
-                background = Color(0xFFF8F7F4),
-                surface = Color(0xFFFFFFFF),
-                surfaceElevated = Color(0xFFF1EFEA),
-                chromeTint = Color(0xF2FFFFFF),
-                border = Color(0x26D97706),
-                accent = Color(0xFFD97706),
-                onAccent = Color.White,
-                textPrimary = Color(0xFF121216),
-                textSecondary = Color(0xFF5A5A68),
-                cardRadius = 16.dp,
-                pillRadius = 28.dp
-            )
-            ApolloAppearance.LIQUID_GLASS -> ApolloDesignTokens(
-                appearance = appearance,
-                isLight = true,
-                background = Color(0xFFEEF4FA),
-                surface = Color(0xCCFFFFFF),
-                surfaceElevated = Color(0xE6FFFFFF),
-                chromeTint = Color(0xD8FFFFFF),
-                border = Color(0x400284C7),
-                accent = Color(0xFF0284C7),
-                onAccent = Color.White,
-                textPrimary = Color(0xFF0F172A),
-                textSecondary = Color(0xFF475569),
-                cardRadius = 22.dp,
-                pillRadius = 32.dp
-            )
-            ApolloAppearance.DOT_MATRIX -> ApolloDesignTokens(
-                appearance = appearance,
-                isLight = true,
-                background = Color(0xFFF4F4F5),
-                surface = Color(0xFFFFFFFF),
-                surfaceElevated = Color(0xFFE4E4E7),
-                chromeTint = Color(0xF5FFFFFF),
-                border = Color(0x40000000),
-                accent = Color(0xFFD71921),
-                onAccent = Color.White,
-                textPrimary = Color(0xFF09090B),
-                textSecondary = Color(0xFF52525B),
-                cardRadius = 8.dp,
-                pillRadius = 10.dp
-            )
-            ApolloAppearance.MATERIAL_DYNAMIC -> ApolloDesignTokens(
-                appearance = appearance,
-                isLight = true,
-                background = Color(0xFFFEF7FF),
-                surface = Color(0xFFF3EDF7),
-                surfaceElevated = Color(0xFFE8DEF8),
-                chromeTint = Color(0xF2F3EDF7),
-                border = Color(0x286750A4),
-                accent = Color(0xFF6750A4),
-                onAccent = Color.White,
-                textPrimary = Color(0xFF1D1B20),
-                textSecondary = Color(0xFF49454F),
-                cardRadius = 26.dp,
-                pillRadius = 34.dp
-            )
-        }
+        ApolloDesignTokens(
+            appearance = appearance,
+            isLight = true,
+            background = Color(0xFFF8F7F4),
+            surface = Color(0xFFFFFFFF),
+            surfaceElevated = Color(0xFFF1EFEA),
+            chromeTint = Color(0xF2FFFFFF),
+            border = Color(0x26D97706),
+            accent = Color(0xFFD97706),
+            onAccent = Color.White,
+            textPrimary = Color(0xFF121216),
+            textSecondary = Color(0xFF5A5A68),
+            cardRadius = 16.dp,
+            pillRadius = 28.dp
+        )
     }
 
 @Composable
 fun ApolloTheme(
-    appearance: ApolloAppearance = ApolloAppearance.OBSIDIAN,
+    appearance: ApolloAppearance = ApolloAppearance.SOLAR_NOIR,
     themeMode: ThemeMode = ThemeMode.DARK,
     content: @Composable () -> Unit
 ) {

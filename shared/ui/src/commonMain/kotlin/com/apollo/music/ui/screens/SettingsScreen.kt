@@ -77,6 +77,7 @@ fun SettingsScreen(
     toleranceSec: Int,
     currentTrack: Track?,
     conversionStatus: String?,
+    backupStatus: String? = null,
     updateResult: UpdateCheckResult,
     onSelectAppearance: (ApolloAppearance) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
@@ -88,6 +89,7 @@ fun SettingsScreen(
     onToleranceChange: (Int) -> Unit,
     onRescan: () -> Unit,
     onConvertTrack: (Track, ConversionFormat, ConversionQuality) -> Unit,
+    onExportBackup: () -> Unit = {},
     onCheckForUpdates: () -> Unit,
     onOpenUpdateUrl: (String) -> Unit,
     onOpenAudioLab: () -> Unit,
@@ -276,8 +278,8 @@ fun SettingsScreen(
             )
         }
 
-        // 4 Appearance Engines + Light / Dark / System Mode
-        if (matches("appearance theme light dark system obsidian liquid glass dot matrix material dynamic")) {
+        // Theme Mode (Dark / Light / System) + Solar Noir Signature Theme
+        if (matches("appearance theme light dark system solar noir")) {
             item {
                 Column(
                     modifier = Modifier
@@ -308,40 +310,11 @@ fun SettingsScreen(
                             )
                         }
                     }
-
-                    Spacer(Modifier.height(4.dp))
-                    Text("APPEARANCE (4 UI ENGINES)", fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = tokens.accent)
-                    ApolloAppearance.entries.chunked(2).forEach { pair ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { mode ->
-                                val sel = mode == appearance
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (sel) tokens.accent else tokens.surfaceElevated)
-                                        .border(1.dp, if (sel) tokens.accent else tokens.border, RoundedCornerShape(14.dp))
-                                        .clickable { onSelectAppearance(mode) }
-                                        .padding(12.dp)
-                                ) {
-                                    Text(
-                                        text = mode.label,
-                                        color = if (sel) tokens.onAccent else tokens.textPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = mode.subtitle,
-                                        color = if (sel) tokens.onAccent.copy(alpha = 0.8f) else tokens.textSecondary,
-                                        fontSize = 10.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        text = "${appearance.label} · ${appearance.subtitle}",
+                        color = tokens.textSecondary,
+                        fontSize = 11.sp
+                    )
                 }
             }
         }
@@ -492,7 +465,7 @@ fun SettingsScreen(
         }
 
         // Library & About Group
-        if (matches("library local music rescan about apollo version license wear os windows linux android")) {
+        if (matches("library local music rescan backup restore json native audio engine about apollo version license wear os windows linux android")) {
             item {
                 Column(
                     modifier = Modifier
@@ -503,7 +476,7 @@ fun SettingsScreen(
                         .padding(vertical = 6.dp)
                 ) {
                     Text(
-                        text = "LIBRARY & ABOUT",
+                        text = "LIBRARY, BACKUP & ABOUT",
                         fontSize = 10.sp,
                         letterSpacing = 2.sp,
                         fontWeight = FontWeight.Bold,
@@ -517,9 +490,21 @@ fun SettingsScreen(
                         onClick = onRescan
                     )
                     SettingsActionRow(
+                        title = "Backup & Restore (JSON)",
+                        subtitle = backupStatus ?: "Export preferences, codec settings & remote sources to JSON",
+                        badge = "Export",
+                        onClick = onExportBackup
+                    )
+                    SettingsActionRow(
+                        title = "Audio Engine Backend",
+                        subtitle = com.apollo.music.core.nativeaudio.NativeAudioBridge.capabilitiesSummary(),
+                        badge = if (com.apollo.music.core.nativeaudio.NativeAudioBridge.isNativeBackendLoaded) "JNI" else "Float32",
+                        onClick = {}
+                    )
+                    SettingsActionRow(
                         title = "About Apollo",
-                        subtitle = "v0.0.9 · Apache License 2.0 · Android · Wear OS · Windows · Linux",
-                        badge = "v0.0.9",
+                        subtitle = "v0.0.10 · Apache License 2.0 · Android · Wear OS · Windows · Linux",
+                        badge = "v0.0.10",
                         onClick = {}
                     )
                 }

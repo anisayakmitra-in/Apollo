@@ -59,46 +59,75 @@ class YouTubeMusicSource(
         parseInnertubeSearchJson(resp.bodyAsText(), sourceId)
     }.getOrDefault(emptyList())
 
+    private val resolvedUrlCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /**
-     * Resolves a direct playable audio stream URL (audio/mp4 or audio/webm) via Innertube player endpoint.
+     * Resolves a direct playable audio stream URL (audio/mp4 or audio/webm) by rotating
+     * across anonymous Innertube player clients (ANDROID_VR -> ANDROID_MUSIC -> ANDROID).
      */
-    suspend fun resolveStreamUrl(videoId: String): String? = runCatching {
-        val body = """
-            {
-              "videoId": ${Json.encodeToString(kotlinx.serialization.serializer<String>(), videoId)},
-              "context": {
-                "client": {
-                  "clientName": "ANDROID_MUSIC",
-                  "clientVersion": "7.21.50",
-                  "androidSdkVersion": 34,
-                  "hl": "en",
-                  "gl": "IN"
+    suspend fun resolveStreamUrl(videoId: String): String? {
+        resolvedUrlCache[videoId]?.let { return it }
+        val clients = listOf(
+            Triple(
+                "ANDROID_VR",
+                "1.65.10",
+                "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user) gzip"
+            ),
+            Triple(
+                "ANDROID_MUSIC",
+                "8.39.42",
+                "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15) gzip"
+            ),
+            Triple(
+                "ANDROID",
+                "21.26.364",
+                "com.google.android.youtube/21.26.364 (Linux; U; Android 15) gzip"
+            )
+        )
+        for ((clientName, clientVersion, ua) in clients) {
+            val found = runCatching {
+                val body = """
+                    {
+                      "videoId": ${Json.encodeToString(kotlinx.serialization.serializer<String>(), videoId)},
+                      "context": {
+                        "client": {
+                          "clientName": "$clientName",
+                          "clientVersion": "$clientVersion",
+                          "androidSdkVersion": 34,
+                          "hl": "en",
+                          "gl": "IN"
+                        }
+                      }
+                    }
+                """.trimIndent()
+                val resp = client.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") {
+                    contentType(ContentType.Application.Json)
+                    header("User-Agent", ua)
+                    setBody(body)
                 }
-              }
+                if (!resp.status.isSuccess()) return@runCatching null
+                val root = json.parseToJsonElement(resp.bodyAsText()).jsonObject
+                val formats = root["streamingData"]?.jsonObject?.get("adaptiveFormats")?.jsonArray
+                    ?: return@runCatching null
+                val audioFormats = formats.mapNotNull { el ->
+                    val obj = el.jsonObject
+                    val mime = obj["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val url = obj["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    if (!mime.startsWith("audio/")) return@mapNotNull null
+                    val bitrate = obj["bitrate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+                    Triple(mime, bitrate, url)
+                }
+                audioFormats.maxByOrNull { (mime, bitrate, _) ->
+                    bitrate + if (mime.contains("mp4")) 10_000 else 0
+                }?.third
+            }.getOrNull()
+            if (!found.isNullOrBlank()) {
+                resolvedUrlCache[videoId] = found
+                return found
             }
-        """.trimIndent()
-        val resp = client.post("https://music.youtube.com/youtubei/v1/player?prettyPrint=false") {
-            contentType(ContentType.Application.Json)
-            header("User-Agent", "com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 14)")
-            setBody(body)
         }
-        if (!resp.status.isSuccess()) return@runCatching null
-        val root = json.parseToJsonElement(resp.bodyAsText()).jsonObject
-        val formats = root["streamingData"]?.jsonObject?.get("adaptiveFormats")?.jsonArray
-            ?: return@runCatching null
-        val audioFormats = formats.mapNotNull { el ->
-            val obj = el.jsonObject
-            val mime = obj["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val url = obj["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            if (!mime.startsWith("audio/")) return@mapNotNull null
-            val bitrate = obj["bitrate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
-            Triple(mime, bitrate, url)
-        }
-        // Prefer highest-bitrate audio/mp4 (AAC) or audio/webm (Opus)
-        audioFormats.maxByOrNull { (mime, bitrate, _) ->
-            bitrate + if (mime.contains("mp4")) 10_000 else 0
-        }?.third
-    }.getOrNull()
+        return null
+    }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

@@ -126,10 +126,7 @@ data class AudioOutputConfig(
 
 @Serializable
 enum class ApolloAppearance(val label: String, val subtitle: String) {
-    OBSIDIAN("Obsidian", "Signature pure-OLED black canvas with brushed obsidian surfaces and solar gold accents"),
-    LIQUID_GLASS("Liquid Glass", "Translucent frosted glass layers with luminous refraction and specular edge highlights"),
-    DOT_MATRIX("Dot Matrix", "High-contrast monochrome dot-grid aesthetic with crimson LED accents and crisp geometry"),
-    MATERIAL_DYNAMIC("Material Dynamic", "Expressive tonal surface containers with adaptive color roles and pill geometry")
+    SOLAR_NOIR("Solar Noir", "Apollo's signature pure-OLED dark canvas and crisp light theme with solar gold accents")
 }
 
 @Serializable

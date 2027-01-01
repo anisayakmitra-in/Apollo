@@ -58,7 +58,13 @@ class MainActivity : ComponentActivity() {
                     ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(intent)
                 }
-            }
+            },
+            preferencesStore = com.apollo.music.data.prefs.ApolloPreferencesStore(
+                java.io.File(filesDir, "apollo_preferences.json")
+            ),
+            downloadManager = com.apollo.music.data.download.OfflineDownloadManager(
+                java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: filesDir, "Apollo_Downloads")
+            )
         )
 
         requestAudioPermissionIfNeeded()

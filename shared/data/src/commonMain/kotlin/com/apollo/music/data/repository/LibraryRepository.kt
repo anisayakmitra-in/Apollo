@@ -92,6 +92,10 @@ class LibraryRepository(
         }
     }
 
+    suspend fun saveDownloadedTrack(track: Track) {
+        db.trackDao().upsertAll(listOf(TrackEntity.fromModel(track)))
+    }
+
     suspend fun scanAllSources(): Int {
         hydrateRemoteSources()
         var total = 0

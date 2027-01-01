@@ -40,6 +40,7 @@ import com.apollo.music.ui.theme.ApolloColors
 
 private enum class LibraryFilter(val label: String) {
     ALL("All Songs"),
+    DOWNLOADS("Downloads"),
     LOSSLESS("Hi-Res & Lossless"),
     LIKED("Liked"),
     FOLDERS("Folders")
@@ -58,6 +59,7 @@ fun LibraryScreen(
     val filtered = remember(tracks, filter) {
         when (filter) {
             LibraryFilter.ALL -> tracks
+            LibraryFilter.DOWNLOADS -> tracks.filter { it.sourceId == "offline_download" || it.folderPath == "Downloads" }
             LibraryFilter.LOSSLESS -> tracks.filter { it.quality.isLossless }
             LibraryFilter.LIKED -> tracks.filter { it.isLiked }
             LibraryFilter.FOLDERS -> tracks.sortedBy { it.folderPath }
@@ -149,11 +151,13 @@ fun SearchScreen(
     tracks: List<Track>,
     onlineResults: List<Track> = emptyList(),
     isSearchingOnline: Boolean = false,
+    downloadStatus: String? = null,
     currentTrackId: String?,
     onQueryChange: (String) -> Unit,
     onPlayTrack: (List<Track>, Int) -> Unit,
     onToggleLike: (String) -> Unit,
     onTogglePin: (Track) -> Unit,
+    onDownloadTrack: (Track) -> Unit = {},
     bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
 ) {
     val tokens = com.apollo.music.ui.theme.LocalApolloTokens.current
@@ -193,6 +197,15 @@ fun SearchScreen(
             ),
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
         )
+        if (!downloadStatus.isNullOrBlank()) {
+            Text(
+                text = downloadStatus,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ApolloColors.LosslessMint,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = bottomPadding,
@@ -226,7 +239,8 @@ fun SearchScreen(
                         isActive = track.id == currentTrackId,
                         onClick = { onPlayTrack(onlineResults, idx) },
                         onToggleLike = { onToggleLike(track.id) },
-                        onTogglePin = { onTogglePin(track) }
+                        onTogglePin = { onTogglePin(track) },
+                        onDownload = { onDownloadTrack(track) }
                     )
                 }
             }

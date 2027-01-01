@@ -45,9 +45,12 @@ class ApolloController(
     val lyricsRepository: LyricsRepository,
     private val onPickFolder: (() -> Unit)? = null,
     private val onOpenUrl: ((String) -> Unit)? = null,
-    private val updater: com.apollo.music.data.updater.GitHubReleaseUpdater = com.apollo.music.data.updater.GitHubReleaseUpdater()
+    private val updater: com.apollo.music.data.updater.GitHubReleaseUpdater = com.apollo.music.data.updater.GitHubReleaseUpdater(),
+    private val preferencesStore: com.apollo.music.data.prefs.ApolloPreferencesStore = com.apollo.music.data.prefs.ApolloPreferencesStore(),
+    private val downloadManager: com.apollo.music.data.download.OfflineDownloadManager = com.apollo.music.data.download.OfflineDownloadManager()
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val initialPrefs = preferencesStore.load()
 
     val playbackState: StateFlow<PlaybackState> = engine.state
 
@@ -63,13 +66,13 @@ class ApolloController(
     val savedSources: StateFlow<List<com.apollo.music.data.source.SavedSourceConfig>> = library.savedSources
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    private val _trackLengthToleranceSec = MutableStateFlow(5)
+    private val _trackLengthToleranceSec = MutableStateFlow(initialPrefs.trackLengthToleranceSec)
     val trackLengthToleranceSec: StateFlow<Int> = _trackLengthToleranceSec.asStateFlow()
 
-    private val _appearance = MutableStateFlow(com.apollo.music.core.model.ApolloAppearance.OBSIDIAN)
+    private val _appearance = MutableStateFlow(com.apollo.music.core.model.ApolloAppearance.SOLAR_NOIR)
     val appearance: StateFlow<com.apollo.music.core.model.ApolloAppearance> = _appearance.asStateFlow()
 
-    private val _themeMode = MutableStateFlow(com.apollo.music.core.model.ThemeMode.DARK)
+    private val _themeMode = MutableStateFlow(initialPrefs.themeMode)
     val themeMode: StateFlow<com.apollo.music.core.model.ThemeMode> = _themeMode.asStateFlow()
 
     private val _isSettingsOpen = MutableStateFlow(false)
@@ -80,11 +83,17 @@ class ApolloController(
     )
     val updateResult: StateFlow<com.apollo.music.data.updater.UpdateCheckResult> = _updateResult.asStateFlow()
 
-    private val _outputConfig = MutableStateFlow(com.apollo.music.core.model.AudioOutputConfig())
+    private val _outputConfig = MutableStateFlow(initialPrefs.outputConfig)
     val outputConfig: StateFlow<com.apollo.music.core.model.AudioOutputConfig> = _outputConfig.asStateFlow()
 
     private val _conversionStatus = MutableStateFlow<String?>(null)
     val conversionStatus: StateFlow<String?> = _conversionStatus.asStateFlow()
+
+    private val _downloadStatus = MutableStateFlow<String?>(null)
+    val downloadStatus: StateFlow<String?> = _downloadStatus.asStateFlow()
+
+    private val _backupStatus = MutableStateFlow<String?>(null)
+    val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
 
     private val _selectedTab = MutableStateFlow(NavTab.HOME)
     val selectedTab: StateFlow<NavTab> = _selectedTab.asStateFlow()
@@ -195,8 +204,20 @@ class ApolloController(
         _appearance.value = newAppearance
     }
 
+    private fun persistPreferences() {
+        preferencesStore.save(
+            com.apollo.music.data.prefs.ApolloUserPreferences(
+                themeMode = _themeMode.value,
+                outputConfig = _outputConfig.value,
+                crossfadeConfig = playbackState.value.crossfadeConfig,
+                trackLengthToleranceSec = _trackLengthToleranceSec.value
+            )
+        )
+    }
+
     fun setThemeMode(mode: com.apollo.music.core.model.ThemeMode) {
         _themeMode.value = mode
+        persistPreferences()
     }
 
     fun checkForUpdates() {
@@ -212,6 +233,37 @@ class ApolloController(
 
     fun updateOutputConfig(config: com.apollo.music.core.model.AudioOutputConfig) {
         _outputConfig.value = config
+        persistPreferences()
+    }
+
+    fun downloadTrack(track: Track) {
+        scope.launch {
+            _downloadStatus.value = "Downloading \"${track.title}\"..."
+            val resolved = runCatching { onlineCatalog.resolvePlayableTrack(track) }.getOrDefault(track)
+            when (val res = downloadManager.downloadTrack(resolved)) {
+                is com.apollo.music.data.download.DownloadResult.Success -> {
+                    library.saveDownloadedTrack(res.localTrack)
+                    _downloadStatus.value = "Saved offline: ${res.localTrack.title} (Library → Downloads)"
+                }
+                is com.apollo.music.data.download.DownloadResult.Failure -> {
+                    _downloadStatus.value = "Download failed: ${res.reason}"
+                }
+            }
+        }
+    }
+
+    fun exportBackup() {
+        scope.launch {
+            val prefs = com.apollo.music.data.prefs.ApolloUserPreferences(
+                themeMode = _themeMode.value,
+                outputConfig = _outputConfig.value,
+                crossfadeConfig = playbackState.value.crossfadeConfig,
+                trackLengthToleranceSec = _trackLengthToleranceSec.value
+            )
+            val saved = preferencesStore.saveBackupToFile(prefs, savedSources.value)
+            _backupStatus.value = saved?.let { "Backup saved to ${it.absolutePath}" }
+                ?: "Unable to write backup file."
+        }
     }
 
     fun convertTrackAndPlay(
