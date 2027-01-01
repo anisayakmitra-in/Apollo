@@ -1,6 +1,9 @@
 package com.apollo.music.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,9 +29,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.apollo.music.core.model.Track
 import com.apollo.music.ui.theme.ApolloColors
 
@@ -64,6 +70,43 @@ fun LibraryScreen(
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = ApolloColors.TextPrimary
         )
+        // BitChord-inspired metallic Apollo Listener Experience card
+        val totalPlays = remember(tracks) { tracks.sumOf { it.playCount } }
+        val totalMinutes = remember(tracks) { (tracks.sumOf { it.durationMs * it.playCount.coerceAtLeast(1) } / 60_000L).coerceAtLeast(1L) }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF282014), Color(0xFF14110D), Color(0xFF0E0E13))
+                    )
+                )
+                .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(18.dp))
+                .padding(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "YOUR LISTENING EXPERIENCE",
+                    fontSize = 10.sp,
+                    letterSpacing = 2.sp,
+                    color = ApolloColors.TextSecondary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$totalMinutes MIN · ${tracks.size} TRACKS",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Color.White
+                )
+                Text(
+                    text = "APOLLO LISTENER · $totalPlays plays · Member since 01/27",
+                    fontSize = 11.sp,
+                    color = ApolloColors.SolarGold,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
         LazyRow(
             modifier = Modifier.padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)

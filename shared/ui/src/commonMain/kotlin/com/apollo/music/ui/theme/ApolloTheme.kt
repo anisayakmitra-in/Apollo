@@ -7,11 +7,11 @@ import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
 object ApolloColors {
-    val Obsidian = Color(0xFF08080C)
-    val SurfaceDark = Color(0xFF111118)
-    val SurfaceElevated = Color(0xFF1A1A24)
-    val GlassTint = Color(0xAA14141E)
-    val GlassBorder = Color(0x28FFFFFF)
+    val Obsidian = Color(0xFF000000)
+    val SurfaceDark = Color(0xFF0E0E13)
+    val SurfaceElevated = Color(0xFF17171F)
+    val GlassTint = Color(0xB816161F)
+    val GlassBorder = Color(0x26FFFFFF)
     val SolarGold = Color(0xFFF5A623)
     val SolarEmber = Color(0xFFFF6B35)
     val TextPrimary = Color(0xFFF6F6FA)
