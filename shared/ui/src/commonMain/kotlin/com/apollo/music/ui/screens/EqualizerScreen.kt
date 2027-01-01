@@ -58,8 +58,8 @@ import kotlin.math.roundToInt
 
 /**
  * Apollo Audio Lab & Studio Settings:
- * - Appearance Engine (Obsidian Glass / Dot Matrix / Material Dynamic)
- * - 15-Band ISO Parametric & Graphic EQ + Stereo Width + Balance + Limiter + ReplayGain
+ * - Signature Solar Noir Appearance
+ * - 15-Band ISO Parametric & Graphic EQ + Bass Boost + Spatial Room + Stereo Width + Balance + Limiter + ReplayGain
  * - Developer Audio Output & Codec Switcher (Codec, Sample Rate, Pipeline Mode)
  * - Built-in Ad-Free Audio Converter (MP3, M4A, WAV, FLAC, OPUS)
  * - Community Preset Sharing (Apollo Share Codes, Parametric JSON, AutoEQ Text)
@@ -242,6 +242,39 @@ fun EqualizerScreen(
                         },
                         color = ApolloColors.TextPrimary,
                         fontSize = 12.sp
+                    )
+                }
+
+                // Bass Boost (75 Hz Low-Shelf) & Spatial Room Crossfeed
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Bass Boost", color = ApolloColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(end = 10.dp))
+                    Slider(
+                        value = eq.bassBoostDb,
+                        onValueChange = { onUpdateEq(eq.copy(bassBoostDb = it)) },
+                        valueRange = 0f..12f,
+                        modifier = Modifier.weight(1f),
+                        colors = SliderDefaults.colors(activeTrackColor = tokens.accent, thumbColor = tokens.accent)
+                    )
+                    Text(
+                        text = if (eq.bassBoostDb < 0.1f) "Off" else "+${eq.bassBoostDb.roundToInt()} dB",
+                        color = if (eq.bassBoostDb >= 0.1f) tokens.accent else ApolloColors.TextPrimary,
+                        fontSize = 12.sp
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Spatial Room", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ApolloColors.TextPrimary)
+                        Text("Natural headphone crossfeed & room stage", fontSize = 11.sp, color = ApolloColors.TextSecondary)
+                    }
+                    Switch(
+                        checked = eq.spatialRoomEnabled,
+                        onCheckedChange = { onUpdateEq(eq.copy(spatialRoomEnabled = it)) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = tokens.accent)
                     )
                 }
 

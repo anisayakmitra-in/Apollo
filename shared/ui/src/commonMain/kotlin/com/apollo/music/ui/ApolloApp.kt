@@ -176,7 +176,8 @@ fun ApolloApp(controller: ApolloController) {
                                     )
                                     InspectorTab.QUEUE -> QueuePanel(
                                         state = playback,
-                                        onSelectIndex = { idx -> controller.playTrackFromList(playback.queue, idx) }
+                                        onSelectIndex = { idx -> controller.playTrackFromList(playback.queue, idx) },
+                                        onRemoveIndex = controller::removeFromQueue
                                     )
                                     InspectorTab.NONE -> Unit
                                 }
@@ -289,7 +290,10 @@ fun ApolloApp(controller: ApolloController) {
                     onSeek = controller.engine::seekTo,
                     onToggleShuffle = { controller.engine.setShuffle(!playback.shuffleEnabled) },
                     onCycleRepeat = controller.engine::cycleRepeatMode,
-                    onSelectQueueIndex = { idx -> controller.playTrackFromList(playback.queue, idx) }
+                    onSelectQueueIndex = { idx -> controller.playTrackFromList(playback.queue, idx) },
+                    onRemoveQueueIndex = controller::removeFromQueue,
+                    onSetSleepTimer = controller.engine::setSleepTimer,
+                    onSetPlaybackSpeed = controller.engine::setPlaybackSpeed
                 )
             }
         }

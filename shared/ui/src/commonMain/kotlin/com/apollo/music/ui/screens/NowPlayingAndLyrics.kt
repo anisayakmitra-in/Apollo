@@ -64,8 +64,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Speed
 
 private enum class NowPlayingMode { ARTWORK, LYRICS, QUEUE }
+private enum class UtilityDrawer { NONE, SPEED, SLEEP }
 
 @Composable
 fun NowPlayingOverlay(
@@ -78,10 +85,14 @@ fun NowPlayingOverlay(
     onSeek: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
-    onSelectQueueIndex: (Int) -> Unit
+    onSelectQueueIndex: (Int) -> Unit,
+    onRemoveQueueIndex: (Int) -> Unit = {},
+    onSetSleepTimer: (Long?) -> Unit = {},
+    onSetPlaybackSpeed: (Float) -> Unit = {}
 ) {
     val track = state.currentTrack ?: return
     var mode by remember { mutableStateOf(NowPlayingMode.ARTWORK) }
+    var activeUtility by remember { mutableStateOf(UtilityDrawer.NONE) }
     var showPipeline by remember { mutableStateOf(false) }
     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
 
@@ -181,7 +192,8 @@ fun NowPlayingOverlay(
                     NowPlayingMode.QUEUE -> {
                         QueuePanel(
                             state = state,
-                            onSelectIndex = onSelectQueueIndex
+                            onSelectIndex = onSelectQueueIndex,
+                            onRemoveIndex = onRemoveQueueIndex
                         )
                     }
                 }
@@ -278,7 +290,130 @@ fun NowPlayingOverlay(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+
+            // Compact Utility Row: Playback Speed & Sleep Timer
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val speedLabel = if (kotlin.math.abs(state.playbackSpeed - 1.0f) < 0.01f) {
+                    "1.0x"
+                } else {
+                    "${state.playbackSpeed}x"
+                }
+                val speedActive = kotlin.math.abs(state.playbackSpeed - 1.0f) >= 0.01f || activeUtility == UtilityDrawer.SPEED
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (speedActive) ApolloColors.SolarGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, if (speedActive) ApolloColors.SolarGold.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                        .clickable {
+                            activeUtility = if (activeUtility == UtilityDrawer.SPEED) UtilityDrawer.NONE else UtilityDrawer.SPEED
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Speed,
+                        contentDescription = "Playback Speed",
+                        tint = if (speedActive) ApolloColors.SolarGold else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = speedLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (speedActive) ApolloColors.SolarGold else Color.White.copy(alpha = 0.9f)
+                    )
+                }
+
+                Spacer(Modifier.width(10.dp))
+
+                val sleepRem = state.sleepTimerRemainingMs
+                val sleepActive = sleepRem != null || activeUtility == UtilityDrawer.SLEEP
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (sleepActive) ApolloColors.SolarGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, if (sleepActive) ApolloColors.SolarGold.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                        .clickable {
+                            activeUtility = if (activeUtility == UtilityDrawer.SLEEP) UtilityDrawer.NONE else UtilityDrawer.SLEEP
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Bedtime,
+                        contentDescription = "Sleep Timer",
+                        tint = if (sleepActive) ApolloColors.SolarGold else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (sleepRem != null) "Sleep ${formatDuration(sleepRem)}" else "Sleep",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (sleepActive) ApolloColors.SolarGold else Color.White.copy(alpha = 0.9f)
+                    )
+                }
+            }
+
+            if (activeUtility == UtilityDrawer.SPEED) {
+                Spacer(Modifier.height(8.dp))
+                val speedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(speedPresets) { spd ->
+                        val selected = kotlin.math.abs(state.playbackSpeed - spd) < 0.01f
+                        Text(
+                            text = "${spd}x",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) Color.Black else Color.White,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) ApolloColors.SolarGold else Color.White.copy(alpha = 0.12f))
+                                .clickable {
+                                    onSetPlaybackSpeed(spd)
+                                    activeUtility = UtilityDrawer.NONE
+                                }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            } else if (activeUtility == UtilityDrawer.SLEEP) {
+                Spacer(Modifier.height(8.dp))
+                val sleepPresets = listOf(
+                    "Off" to null,
+                    "15m" to 15 * 60_000L,
+                    "30m" to 30 * 60_000L,
+                    "45m" to 45 * 60_000L,
+                    "60m" to 60 * 60_000L
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(sleepPresets) { (label, ms) ->
+                        val selected = (ms == null && state.sleepTimerRemainingMs == null)
+                        Text(
+                            text = label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) Color.Black else Color.White,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) ApolloColors.SolarGold else Color.White.copy(alpha = 0.12f))
+                                .clickable {
+                                    onSetSleepTimer(ms)
+                                    activeUtility = UtilityDrawer.NONE
+                                }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
         }
 
         if (showPipeline) {
@@ -386,6 +521,7 @@ fun SyncedLyricsPanel(
 fun QueuePanel(
     state: PlaybackState,
     onSelectIndex: (Int) -> Unit,
+    onRemoveIndex: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -425,6 +561,19 @@ fun QueuePanel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (!isCurrent && onRemoveIndex != null) {
+                    IconButton(
+                        onClick = { onRemoveIndex(idx) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Remove from queue",
+                            tint = Color.White.copy(alpha = 0.55f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
