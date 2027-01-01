@@ -60,6 +60,11 @@ import com.apollo.music.ui.theme.ApolloColors
 import com.apollo.music.ui.theme.formatDuration
 import com.apollo.music.ui.visuals.FluidMeshBackdrop
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+
 private enum class NowPlayingMode { ARTWORK, LYRICS, QUEUE }
 
 @Composable
@@ -86,7 +91,10 @@ fun NowPlayingOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top bar
@@ -135,9 +143,9 @@ fun NowPlayingOverlay(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Main center area: Breathing Artwork, Depth-Blurred Synced Lyrics, or Up Next Queue
+            // Main center area: Breathing Artwork (responsive to screen height/width), Synced Lyrics, or Up Next Queue
             val artScale by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (state.isPlaying) 1.0f else 0.91f,
                 animationSpec = androidx.compose.animation.core.spring(
@@ -145,16 +153,17 @@ fun NowPlayingOverlay(
                     stiffness = androidx.compose.animation.core.Spring.StiffnessLow
                 )
             )
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
+                val responsiveArtSize = minOf(maxWidth, maxHeight, 300.dp)
                 when (mode) {
                     NowPlayingMode.ARTWORK -> {
                         ArtworkThumbnail(
                             artworkUri = track.artworkUri,
                             seed = track.album,
-                            size = 300.dp,
+                            size = responsiveArtSize,
                             cornerRadius = 26.dp,
                             modifier = Modifier.graphicsLayer {
                                 scaleX = artScale

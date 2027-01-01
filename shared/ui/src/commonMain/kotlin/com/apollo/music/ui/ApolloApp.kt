@@ -20,12 +20,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -185,29 +189,38 @@ fun ApolloApp(controller: ApolloController) {
                     )
                 }
             } else {
-                // Android Phone Adaptive Pure-OLED + Obsidian Floating Liquid Glass Chrome
+                // Android Phone Adaptive Edge-to-Edge Shell (respects status bar, cutout, gesture bar & IME)
                 val showExpandedMini = selectedTab == NavTab.SEARCH || selectedTab == NavTab.LIBRARY
                 Box(modifier = Modifier.fillMaxSize()) {
-                    MainTabContent(
-                        selectedTab = selectedTab,
-                        isSettingsOpen = isSettingsOpen,
-                        controller = controller,
-                        tracks = tracks,
-                        pins = pins,
-                        smartMixes = smartMixes,
-                        savedSources = savedSources,
-                        toleranceSec = toleranceSec,
-                        playback = playback,
-                        searchQuery = searchQuery,
-                        isScanning = isScanning,
-                        bottomPadding = PaddingValues(bottom = 160.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .displayCutoutPadding()
+                    ) {
+                        MainTabContent(
+                            selectedTab = selectedTab,
+                            isSettingsOpen = isSettingsOpen,
+                            controller = controller,
+                            tracks = tracks,
+                            pins = pins,
+                            smartMixes = smartMixes,
+                            savedSources = savedSources,
+                            toleranceSec = toleranceSec,
+                            playback = playback,
+                            searchQuery = searchQuery,
+                            isScanning = isScanning,
+                            bottomPadding = PaddingValues(bottom = if (showExpandedMini && !isSettingsOpen) 172.dp else 112.dp)
+                        )
+                    }
 
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(bottom = 14.dp),
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (showExpandedMini && !isSettingsOpen) {
@@ -222,12 +235,13 @@ fun ApolloApp(controller: ApolloController) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             MobileGlassBottomBar(
                                 selectedTab = selectedTab,
+                                isSettingsOpen = isSettingsOpen,
                                 onSelectTab = controller::selectTab,
                                 modifier = Modifier.weight(1f)
                             )
@@ -460,43 +474,46 @@ private fun DesktopSidebar(
 @Composable
 private fun MobileGlassBottomBar(
     selectedTab: NavTab,
+    isSettingsOpen: Boolean,
     onSelectTab: (NavTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = com.apollo.music.ui.theme.LocalApolloTokens.current
     Row(
         modifier = modifier
-            .height(58.dp)
-            .clip(RoundedCornerShape(30.dp))
-            .background(ApolloColors.GlassTint)
-            .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(30.dp))
-            .padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .height(52.dp)
+            .clip(RoundedCornerShape(tokens.pillRadius))
+            .background(tokens.chromeTint)
+            .border(1.dp, tokens.border, RoundedCornerShape(tokens.pillRadius))
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         NavTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
+            val selected = !isSettingsOpen && tab == selectedTab
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(if (selected) Color.White.copy(alpha = 0.15f) else Color.Transparent)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (selected) tokens.accent.copy(alpha = 0.22f) else Color.Transparent)
                     .clickable { onSelectTab(tab) }
-                    .padding(horizontal = if (selected) 12.dp else 10.dp, vertical = 10.dp),
+                    .padding(horizontal = if (selected) 10.dp else 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
                     imageVector = tabIcon(tab),
                     contentDescription = tab.label,
-                    tint = if (selected) Color.White else ApolloColors.TextSecondary,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (selected) tokens.accent else tokens.textSecondary,
+                    modifier = Modifier.size(19.dp)
                 )
                 if (selected) {
                     Text(
                         text = tab.label,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1
+                        color = tokens.textPrimary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -505,7 +522,7 @@ private fun MobileGlassBottomBar(
 }
 
 /**
- * floating circular spinning artwork orb with live circular progress ring.
+ * Floating circular spinning artwork orb with live circular progress ring.
  */
 @Composable
 private fun FloatingArtworkProgressOrb(
@@ -513,6 +530,7 @@ private fun FloatingArtworkProgressOrb(
     onClick: () -> Unit
 ) {
     val track = state.currentTrack ?: return
+    val tokens = com.apollo.music.ui.theme.LocalApolloTokens.current
     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
     val infinite = rememberInfiniteTransition()
     val angle by infinite.animateFloat(
@@ -523,23 +541,23 @@ private fun FloatingArtworkProgressOrb(
 
     Box(
         modifier = Modifier
-            .size(58.dp)
+            .size(52.dp)
             .clip(CircleShape)
-            .background(ApolloColors.GlassTint)
-            .border(1.dp, ApolloColors.GlassBorder, CircleShape)
+            .background(tokens.chromeTint)
+            .border(1.dp, tokens.border, CircleShape)
             .springClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
             drawArc(
-                color = Color.White.copy(alpha = 0.16f),
+                color = tokens.textPrimary.copy(alpha = 0.16f),
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
                 style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
             )
             drawArc(
-                color = Color.White,
+                color = tokens.accent,
                 startAngle = -90f,
                 sweepAngle = 360f * progress,
                 useCenter = false,
@@ -549,8 +567,8 @@ private fun FloatingArtworkProgressOrb(
         ArtworkThumbnail(
             artworkUri = track.artworkUri,
             seed = track.album,
-            size = 42.dp,
-            cornerRadius = 21.dp,
+            size = 38.dp,
+            cornerRadius = 19.dp,
             modifier = Modifier.graphicsLayer {
                 rotationZ = if (state.isPlaying) angle else 0f
             }

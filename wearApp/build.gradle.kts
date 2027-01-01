@@ -17,6 +17,15 @@ android {
         versionName = "0.0.8"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("androidApp/apollo-debug.jks")
+            storePassword = "apollo-dev"
+            keyAlias = "apollo"
+            keyPassword = "apollo-dev"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
