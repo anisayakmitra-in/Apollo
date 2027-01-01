@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        com.apollo.music.ui.visuals.AndroidArtworkPaletteContext.appContext = applicationContext
         val db = createAndroidDatabase(applicationContext)
         val registry = MusicSourceRegistry().apply {
             register(AndroidLocalMediaSource(applicationContext))
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
         val libraryRepo = LibraryRepository(db, registry)
         val lyricsRepo = LyricsRepository(db.lyricsCacheDao(), registry)
         engine = AndroidDualDeckEngine(applicationContext)
+        com.apollo.music.android.audio.ApolloPlaybackHub.engine = engine
         controller = ApolloController(
             engine = engine,
             library = libraryRepo,

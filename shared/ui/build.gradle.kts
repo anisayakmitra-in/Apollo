@@ -30,6 +30,9 @@ kotlin {
             implementation(libs.haze.materials)
             implementation(libs.coil.compose)
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.palette)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }

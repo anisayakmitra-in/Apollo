@@ -22,6 +22,10 @@ class MusicSourceRegistry {
         sources[source.sourceId] = source
     }
 
+    fun unregister(sourceId: String) {
+        sources.remove(sourceId)
+    }
+
     fun allSources(): List<MusicSource> = sources.values.toList()
 
     fun get(sourceId: String): MusicSource? = sources[sourceId]

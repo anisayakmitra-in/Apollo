@@ -182,6 +182,17 @@ data class LyricsCacheEntity(
     val updatedAtEpochMs: Long
 )
 
+@Entity(tableName = "saved_sources")
+data class SavedSourceEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val type: String,
+    val baseUrl: String,
+    val username: String,
+    val password: String,
+    val enabled: Boolean
+)
+
 @Dao
 interface TrackDao {
     @Query("SELECT * FROM tracks ORDER BY title COLLATE NOCASE ASC")
@@ -242,6 +253,21 @@ interface LyricsCacheDao {
     suspend fun upsert(entry: LyricsCacheEntity)
 }
 
+@Dao
+interface SavedSourceDao {
+    @Query("SELECT * FROM saved_sources ORDER BY name COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<SavedSourceEntity>>
+
+    @Query("SELECT * FROM saved_sources")
+    suspend fun getAll(): List<SavedSourceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(source: SavedSourceEntity)
+
+    @Query("DELETE FROM saved_sources WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
 @Database(
     entities = [
         TrackEntity::class,
@@ -249,9 +275,10 @@ interface LyricsCacheDao {
         PlaylistTrackEntity::class,
         PinnedItemEntity::class,
         DeviceEqProfileEntity::class,
-        LyricsCacheEntity::class
+        LyricsCacheEntity::class,
+        SavedSourceEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @ConstructedBy(ApolloDatabaseConstructor::class)
@@ -260,6 +287,7 @@ abstract class ApolloDatabase : RoomDatabase() {
     abstract fun pinDao(): PinDao
     abstract fun eqProfileDao(): EqProfileDao
     abstract fun lyricsCacheDao(): LyricsCacheDao
+    abstract fun savedSourceDao(): SavedSourceDao
 }
 
 @Suppress("NO_ACTUAL_FOR_EXPECT")

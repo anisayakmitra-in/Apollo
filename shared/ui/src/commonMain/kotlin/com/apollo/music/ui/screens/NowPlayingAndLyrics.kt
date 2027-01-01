@@ -78,7 +78,7 @@ fun NowPlayingOverlay(
     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
 
     Box(modifier = Modifier.fillMaxSize()) {
-        FluidMeshBackdrop(seed = track.album, intensity = 0.85f)
+        FluidMeshBackdrop(seed = track.album, artworkUri = track.artworkUri, intensity = 0.85f)
 
         Column(
             modifier = Modifier
@@ -280,18 +280,44 @@ fun SyncedLyricsPanel(
     ) {
         itemsIndexed(lyrics.lines) { idx, line ->
             val isActive = idx == activeIndex
-            Text(
-                text = line.text.ifBlank { "♪" },
-                fontSize = if (isActive) 24.sp else 19.sp,
-                lineHeight = if (isActive) 32.sp else 26.sp,
-                fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                color = if (isActive) Color.White else Color.White.copy(alpha = 0.34f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = lyrics.isSynced) { onSeek(line.startTimeMs) }
-                    .padding(vertical = 2.dp)
-            )
+            val activeWordIdx = if (isActive) lyrics.activeWordIndex(idx, positionMs) else -1
+            val lineModifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = lyrics.isSynced) { onSeek(line.startTimeMs) }
+                .padding(vertical = 2.dp)
+
+            if (isActive && line.words.isNotEmpty()) {
+                val annotated = androidx.compose.ui.text.buildAnnotatedString {
+                    line.words.forEachIndexed { wIdx, word ->
+                        val wordColor = when {
+                            wIdx == activeWordIdx -> ApolloColors.SolarGold
+                            wIdx < activeWordIdx -> Color.White
+                            else -> Color.White.copy(alpha = 0.42f)
+                        }
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = wordColor))
+                        append(word.text)
+                        pop()
+                        if (wIdx < line.words.lastIndex) append(" ")
+                    }
+                }
+                Text(
+                    text = annotated,
+                    fontSize = 24.sp,
+                    lineHeight = 32.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = lineModifier
+                )
+            } else {
+                Text(
+                    text = line.text.ifBlank { "♪" },
+                    fontSize = if (isActive) 24.sp else 19.sp,
+                    lineHeight = if (isActive) 32.sp else 26.sp,
+                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (isActive) Color.White else Color.White.copy(alpha = 0.34f),
+                    modifier = lineModifier
+                )
+            }
         }
     }
 }

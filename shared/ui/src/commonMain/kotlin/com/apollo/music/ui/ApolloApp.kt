@@ -78,7 +78,11 @@ fun ApolloApp(controller: ApolloController) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isDesktopLayout = maxWidth >= 760.dp
 
-            FluidMeshBackdrop(seed = playback.currentTrack?.album, intensity = 0.40f)
+            FluidMeshBackdrop(
+                seed = playback.currentTrack?.album,
+                artworkUri = playback.currentTrack?.artworkUri,
+                intensity = 0.40f
+            )
 
             if (isDesktopLayout) {
                 // Windows & Linux Adaptive Desktop Layout

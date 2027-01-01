@@ -10,7 +10,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -20,19 +24,53 @@ import com.apollo.music.ui.theme.trackAccentColors
 import kotlin.math.cos
 import kotlin.math.sin
 
+private object PaletteMemoryCache {
+    private val cache = LinkedHashMap<String, Pair<Color, Color>>()
+    fun get(key: String): Pair<Color, Color>? = synchronized(cache) { cache[key] }
+    fun put(key: String, value: Pair<Color, Color>) = synchronized(cache) {
+        if (cache.size > 64) cache.remove(cache.keys.first())
+        cache[key] = value
+    }
+}
+
 /**
  * Fluid ambient mesh gradient backdrop inspired by Apple Music & Obsidian-Music.
- * Smoothly crossfades colors on track change and drifts gently across Android, Windows, and Linux.
+ * Extracts real colors from [artworkUri] (with LRU cache) and smoothly crossfades
+ * across Android, Windows, and Linux.
  */
 @Composable
 fun FluidMeshBackdrop(
     seed: String?,
+    artworkUri: String? = null,
     intensity: Float = 0.55f,
     modifier: Modifier = Modifier
 ) {
-    val (targetPrimary, targetSecondary) = trackAccentColors(seed)
-    val primary by animateColorAsState(targetPrimary, tween(1100))
-    val secondary by animateColorAsState(targetSecondary, tween(1100))
+    val fallback = remember(seed) { trackAccentColors(seed) }
+    var extracted by remember(artworkUri, seed) {
+        mutableStateOf(artworkUri?.let { PaletteMemoryCache.get(it) } ?: fallback)
+    }
+
+    LaunchedEffect(artworkUri, seed) {
+        if (!artworkUri.isNullOrBlank()) {
+            val cached = PaletteMemoryCache.get(artworkUri)
+            if (cached != null) {
+                extracted = cached
+            } else {
+                val colors = extractArtworkColors(artworkUri)
+                if (colors != null) {
+                    PaletteMemoryCache.put(artworkUri, colors)
+                    extracted = colors
+                } else {
+                    extracted = fallback
+                }
+            }
+        } else {
+            extracted = fallback
+        }
+    }
+
+    val primary by animateColorAsState(extracted.first, tween(1100))
+    val secondary by animateColorAsState(extracted.second, tween(1100))
 
     val transition = rememberInfiniteTransition()
     val phase by transition.animateFloat(

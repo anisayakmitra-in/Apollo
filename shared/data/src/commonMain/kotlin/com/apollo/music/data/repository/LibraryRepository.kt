@@ -27,7 +27,65 @@ class LibraryRepository(
 
     val eqProfiles: Flow<List<EqProfile>> = db.eqProfileDao().observeAll().map { list -> list.map { it.toModel() } }
 
+    val savedSources: Flow<List<com.apollo.music.data.source.SavedSourceConfig>> =
+        db.savedSourceDao().observeAll().map { list ->
+            list.map { e ->
+                com.apollo.music.data.source.SavedSourceConfig(
+                    id = e.id,
+                    name = e.name,
+                    type = runCatching { com.apollo.music.data.source.RemoteSourceType.valueOf(e.type) }
+                        .getOrDefault(com.apollo.music.data.source.RemoteSourceType.SUBSONIC),
+                    baseUrl = e.baseUrl,
+                    username = e.username,
+                    password = e.password,
+                    enabled = e.enabled
+                )
+            }
+        }
+
+    suspend fun hydrateRemoteSources() {
+        for (e in db.savedSourceDao().getAll()) {
+            if (!e.enabled) continue
+            val cfg = com.apollo.music.data.source.SavedSourceConfig(
+                id = e.id,
+                name = e.name,
+                type = runCatching { com.apollo.music.data.source.RemoteSourceType.valueOf(e.type) }
+                    .getOrDefault(com.apollo.music.data.source.RemoteSourceType.SUBSONIC),
+                baseUrl = e.baseUrl,
+                username = e.username,
+                password = e.password,
+                enabled = e.enabled
+            )
+            sourceRegistry.register(com.apollo.music.data.source.RemoteSourceFactory.create(cfg))
+        }
+    }
+
+    suspend fun addRemoteSource(config: com.apollo.music.data.source.SavedSourceConfig) {
+        db.savedSourceDao().upsert(
+            com.apollo.music.data.db.SavedSourceEntity(
+                id = config.id,
+                name = config.name,
+                type = config.type.name,
+                baseUrl = config.baseUrl,
+                username = config.username,
+                password = config.password,
+                enabled = config.enabled
+            )
+        )
+        if (config.enabled) {
+            sourceRegistry.register(com.apollo.music.data.source.RemoteSourceFactory.create(config))
+        }
+    }
+
+    suspend fun removeRemoteSource(config: com.apollo.music.data.source.SavedSourceConfig) {
+        val runtimeSource = com.apollo.music.data.source.RemoteSourceFactory.create(config)
+        sourceRegistry.unregister(runtimeSource.sourceId)
+        db.trackDao().deleteBySource(runtimeSource.sourceId)
+        db.savedSourceDao().delete(config.id)
+    }
+
     suspend fun scanAllSources(): Int {
+        hydrateRemoteSources()
         var total = 0
         for (source in sourceRegistry.allSources()) {
             val scanned = source.scanTracks()
