@@ -26,7 +26,10 @@ import java.util.Base64
 enum class RemoteSourceType(val displayName: String) {
     SUBSONIC("Subsonic / Navidrome"),
     WEBDAV("WebDAV Cloud / NAS"),
-    HTTP_ADDON("Custom HTTP Addon")
+    SMB("SMB2/3 Share / NAS"),
+    HTTP_ADDON("Custom HTTP Addon"),
+    JIOSAAVN("JioSaavn (320k AAC)"),
+    YOUTUBE_MUSIC("YouTube Music")
 }
 
 @Serializable
@@ -37,14 +40,18 @@ data class SavedSourceConfig(
     val baseUrl: String,
     val username: String = "",
     val password: String = "",
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val priorityOrder: Int = 0
 )
 
 object RemoteSourceFactory {
     fun create(config: SavedSourceConfig): MusicSource = when (config.type) {
         RemoteSourceType.SUBSONIC -> SubsonicMusicSource(config)
         RemoteSourceType.WEBDAV -> WebDavMusicSource(config)
+        RemoteSourceType.SMB -> SmbMusicSource(config)
         RemoteSourceType.HTTP_ADDON -> HttpStreamAddonSource(config)
+        RemoteSourceType.JIOSAAVN -> JioSaavnMusicSource(config)
+        RemoteSourceType.YOUTUBE_MUSIC -> YouTubeMusicSource()
     }
 }
 

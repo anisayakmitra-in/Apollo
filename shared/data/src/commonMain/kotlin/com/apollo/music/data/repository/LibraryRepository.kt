@@ -38,14 +38,14 @@ class LibraryRepository(
                     baseUrl = e.baseUrl,
                     username = e.username,
                     password = e.password,
-                    enabled = e.enabled
+                    enabled = e.enabled,
+                    priorityOrder = e.priorityOrder
                 )
             }
         }
 
     suspend fun hydrateRemoteSources() {
         for (e in db.savedSourceDao().getAll()) {
-            if (!e.enabled) continue
             val cfg = com.apollo.music.data.source.SavedSourceConfig(
                 id = e.id,
                 name = e.name,
@@ -54,9 +54,11 @@ class LibraryRepository(
                 baseUrl = e.baseUrl,
                 username = e.username,
                 password = e.password,
-                enabled = e.enabled
+                enabled = e.enabled,
+                priorityOrder = e.priorityOrder
             )
-            sourceRegistry.register(com.apollo.music.data.source.RemoteSourceFactory.create(cfg))
+            val runtime = com.apollo.music.data.source.RemoteSourceFactory.create(cfg)
+            if (e.enabled) sourceRegistry.register(runtime) else sourceRegistry.unregister(runtime.sourceId)
         }
     }
 
@@ -69,12 +71,12 @@ class LibraryRepository(
                 baseUrl = config.baseUrl,
                 username = config.username,
                 password = config.password,
-                enabled = config.enabled
+                enabled = config.enabled,
+                priorityOrder = config.priorityOrder
             )
         )
-        if (config.enabled) {
-            sourceRegistry.register(com.apollo.music.data.source.RemoteSourceFactory.create(config))
-        }
+        val runtime = com.apollo.music.data.source.RemoteSourceFactory.create(config)
+        if (config.enabled) sourceRegistry.register(runtime) else sourceRegistry.unregister(runtime.sourceId)
     }
 
     suspend fun removeRemoteSource(config: com.apollo.music.data.source.SavedSourceConfig) {
@@ -82,6 +84,12 @@ class LibraryRepository(
         sourceRegistry.unregister(runtimeSource.sourceId)
         db.trackDao().deleteBySource(runtimeSource.sourceId)
         db.savedSourceDao().delete(config.id)
+    }
+
+    suspend fun saveSourceOrder(ordered: List<com.apollo.music.data.source.SavedSourceConfig>) {
+        ordered.forEachIndexed { idx, cfg ->
+            addRemoteSource(cfg.copy(priorityOrder = idx))
+        }
     }
 
     suspend fun scanAllSources(): Int {

@@ -190,7 +190,8 @@ data class SavedSourceEntity(
     val baseUrl: String,
     val username: String,
     val password: String,
-    val enabled: Boolean
+    val enabled: Boolean,
+    val priorityOrder: Int = 0
 )
 
 @Dao
@@ -255,10 +256,10 @@ interface LyricsCacheDao {
 
 @Dao
 interface SavedSourceDao {
-    @Query("SELECT * FROM saved_sources ORDER BY name COLLATE NOCASE ASC")
+    @Query("SELECT * FROM saved_sources ORDER BY priorityOrder ASC, name COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<SavedSourceEntity>>
 
-    @Query("SELECT * FROM saved_sources")
+    @Query("SELECT * FROM saved_sources ORDER BY priorityOrder ASC")
     suspend fun getAll(): List<SavedSourceEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -278,7 +279,7 @@ interface SavedSourceDao {
         LyricsCacheEntity::class,
         SavedSourceEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @ConstructedBy(ApolloDatabaseConstructor::class)

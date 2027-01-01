@@ -1,8 +1,15 @@
 package com.apollo.music.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,8 +27,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -36,30 +45,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apollo.music.core.model.PinnedItem
+import com.apollo.music.core.model.PlaybackState
+import com.apollo.music.core.model.Playlist
+import com.apollo.music.core.model.Track
+import com.apollo.music.data.source.SavedSourceConfig
+import com.apollo.music.ui.components.ArtworkThumbnail
 import com.apollo.music.ui.components.DesktopPlayerDock
 import com.apollo.music.ui.components.MobileMiniPlayerBar
+import com.apollo.music.ui.components.springClickable
 import com.apollo.music.ui.screens.EqualizerScreen
 import com.apollo.music.ui.screens.HomeScreen
 import com.apollo.music.ui.screens.LibraryScreen
 import com.apollo.music.ui.screens.NowPlayingOverlay
 import com.apollo.music.ui.screens.QueuePanel
 import com.apollo.music.ui.screens.SearchScreen
+import com.apollo.music.ui.screens.SourcesScreen
 import com.apollo.music.ui.screens.SyncedLyricsPanel
 import com.apollo.music.ui.state.ApolloController
 import com.apollo.music.ui.state.InspectorTab
 import com.apollo.music.ui.state.NavTab
 import com.apollo.music.ui.theme.ApolloColors
 import com.apollo.music.ui.theme.ApolloTheme
-import com.apollo.music.ui.visuals.FluidMeshBackdrop
 
 /**
- * Self-adapting root shell for Apollo:
- * - Compact (< 760dp / Android Phone): Floating Liquid Glass bottom bar + swipe-to-skip mini-player + full-screen Now Playing sheet.
- * - Expanded (>= 760dp / Windows & Linux Desktop): Translucent left sidebar + persistent bottom player dock + docked Lyrics/Queue inspector.
+ * Self-adapting Pure-OLED + Liquid Glass root shell for Apollo:
+ * - Compact (< 760dp / Android Phone): Pure OLED #000000 canvas, morphing Icon+Label Liquid Glass nav bar,
+ *   floating circular spinning artwork progress orb (on Home/DSP/Sources) or expanded mini-player pill,
+ *   and full-bleed Now Playing overlay.
+ * - Expanded (>= 760dp / Windows & Linux Desktop): Pure OLED sidebar + persistent bottom dock + docked Lyrics/Queue inspector.
  */
 @Composable
 fun ApolloApp(controller: ApolloController) {
@@ -67,6 +88,8 @@ fun ApolloApp(controller: ApolloController) {
     val tracks by controller.tracks.collectAsState()
     val pins by controller.pins.collectAsState()
     val smartMixes by controller.smartMixes.collectAsState()
+    val savedSources by controller.savedSources.collectAsState()
+    val toleranceSec by controller.trackLengthToleranceSec.collectAsState()
     val selectedTab by controller.selectedTab.collectAsState()
     val expandedNowPlaying by controller.isNowPlayingExpanded.collectAsState()
     val inspectorTab by controller.inspectorTab.collectAsState()
@@ -75,17 +98,14 @@ fun ApolloApp(controller: ApolloController) {
     val isScanning by controller.isScanning.collectAsState()
 
     ApolloTheme {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ApolloColors.Obsidian)
+        ) {
             val isDesktopLayout = maxWidth >= 760.dp
 
-            FluidMeshBackdrop(
-                seed = playback.currentTrack?.album,
-                artworkUri = playback.currentTrack?.artworkUri,
-                intensity = 0.40f
-            )
-
             if (isDesktopLayout) {
-                // Windows & Linux Adaptive Desktop Layout
                 Column(modifier = Modifier.fillMaxSize()) {
                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         DesktopSidebar(
@@ -99,6 +119,8 @@ fun ApolloApp(controller: ApolloController) {
                                 tracks = tracks,
                                 pins = pins,
                                 smartMixes = smartMixes,
+                                savedSources = savedSources,
+                                toleranceSec = toleranceSec,
                                 playback = playback,
                                 searchQuery = searchQuery,
                                 isScanning = isScanning,
@@ -110,7 +132,7 @@ fun ApolloApp(controller: ApolloController) {
                                 modifier = Modifier
                                     .width(320.dp)
                                     .fillMaxHeight()
-                                    .background(ApolloColors.GlassTint)
+                                    .background(ApolloColors.SurfaceDark)
                                     .border(1.dp, ApolloColors.GlassBorder)
                                     .padding(12.dp)
                             ) {
@@ -151,7 +173,8 @@ fun ApolloApp(controller: ApolloController) {
                     )
                 }
             } else {
-                // Android Phone Adaptive 1-Thumb Layout
+                // Android Phone Adaptive Pure-OLED + Obsidian Floating Liquid Glass Chrome
+                val showExpandedMini = selectedTab == NavTab.SEARCH || selectedTab == NavTab.LIBRARY
                 Box(modifier = Modifier.fillMaxSize()) {
                     MainTabContent(
                         selectedTab = selectedTab,
@@ -159,6 +182,8 @@ fun ApolloApp(controller: ApolloController) {
                         tracks = tracks,
                         pins = pins,
                         smartMixes = smartMixes,
+                        savedSources = savedSources,
+                        toleranceSec = toleranceSec,
                         playback = playback,
                         searchQuery = searchQuery,
                         isScanning = isScanning,
@@ -169,25 +194,42 @@ fun ApolloApp(controller: ApolloController) {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
+                            .padding(bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MobileMiniPlayerBar(
-                            state = playback,
-                            onTogglePlay = controller.engine::togglePlayPause,
-                            onSkipNext = controller.engine::skipNext,
-                            onSkipPrevious = controller.engine::skipPrevious,
-                            onExpand = { controller.setNowPlayingExpanded(true) }
-                        )
-                        MobileGlassBottomBar(
-                            selectedTab = selectedTab,
-                            onSelectTab = controller::selectTab
-                        )
+                        if (showExpandedMini) {
+                            MobileMiniPlayerBar(
+                                state = playback,
+                                onTogglePlay = controller.engine::togglePlayPause,
+                                onSkipNext = controller.engine::skipNext,
+                                onSkipPrevious = controller.engine::skipPrevious,
+                                onExpand = { controller.setNowPlayingExpanded(true) }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MobileGlassBottomBar(
+                                selectedTab = selectedTab,
+                                onSelectTab = controller::selectTab,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (!showExpandedMini && playback.currentTrack != null) {
+                                FloatingArtworkProgressOrb(
+                                    state = playback,
+                                    onClick = { controller.setNowPlayingExpanded(true) }
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Full-Screen Immersive Now Playing Sheet (both Mobile & Desktop)
+            // Full-Screen Immersive Now Playing Overlay
             AnimatedVisibility(
                 visible = expandedNowPlaying && playback.currentTrack != null,
                 enter = slideInVertically { it },
@@ -214,10 +256,12 @@ fun ApolloApp(controller: ApolloController) {
 private fun MainTabContent(
     selectedTab: NavTab,
     controller: ApolloController,
-    tracks: List<com.apollo.music.core.model.Track>,
-    pins: List<com.apollo.music.core.model.PinnedItem>,
-    smartMixes: List<com.apollo.music.core.model.Playlist>,
-    playback: com.apollo.music.core.model.PlaybackState,
+    tracks: List<Track>,
+    pins: List<PinnedItem>,
+    smartMixes: List<Playlist>,
+    savedSources: List<SavedSourceConfig>,
+    toleranceSec: Int,
+    playback: PlaybackState,
     searchQuery: String,
     isScanning: Boolean,
     bottomPadding: PaddingValues
@@ -255,6 +299,17 @@ private fun MainTabContent(
             onTogglePin = controller::togglePinTrack,
             bottomPadding = bottomPadding
         )
+        NavTab.SOURCES -> SourcesScreen(
+            sources = savedSources,
+            trackLengthToleranceSec = toleranceSec,
+            onAddSource = controller::addRemoteSource,
+            onToggleSource = controller::toggleRemoteSource,
+            onRemoveSource = controller::removeRemoteSource,
+            onMoveSource = controller::moveRemoteSource,
+            onToleranceChange = controller::updateTrackLengthTolerance,
+            onRescan = controller::rescanLibrary,
+            bottomPadding = bottomPadding
+        )
         NavTab.DSP -> EqualizerScreen(
             state = playback,
             onUpdateEq = controller::updateEqProfile,
@@ -270,7 +325,7 @@ private fun DesktopSidebar(selectedTab: NavTab, onSelectTab: (NavTab) -> Unit) {
         modifier = Modifier
             .width(216.dp)
             .fillMaxHeight()
-            .background(ApolloColors.GlassTint)
+            .background(ApolloColors.SurfaceDark)
             .border(1.dp, ApolloColors.GlassBorder)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -311,47 +366,115 @@ private fun DesktopSidebar(selectedTab: NavTab, onSelectTab: (NavTab) -> Unit) {
     }
 }
 
+/**
+ * Obsidian-inspired morphing Liquid Glass nav bar:
+ * Active tab expands into a translucent pill showing Icon + Label; inactive tabs stay clean icons.
+ */
 @Composable
-private fun MobileGlassBottomBar(selectedTab: NavTab, onSelectTab: (NavTab) -> Unit) {
+private fun MobileGlassBottomBar(
+    selectedTab: NavTab,
+    onSelectTab: (NavTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(60.dp)
+        modifier = modifier
+            .height(58.dp)
             .clip(RoundedCornerShape(30.dp))
             .background(ApolloColors.GlassTint)
-            .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(30.dp)),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(30.dp))
+            .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         NavTab.entries.forEach { tab ->
             val selected = tab == selectedTab
-            Column(
+            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(if (selected) Color.White.copy(alpha = 0.15f) else Color.Transparent)
                     .clickable { onSelectTab(tab) }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(horizontal = if (selected) 12.dp else 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
                     imageVector = tabIcon(tab),
                     contentDescription = tab.label,
-                    tint = if (selected) ApolloColors.SolarGold else ApolloColors.TextSecondary,
-                    modifier = Modifier.size(22.dp)
+                    tint = if (selected) Color.White else ApolloColors.TextSecondary,
+                    modifier = Modifier.size(20.dp)
                 )
-                Text(
-                    text = tab.label,
-                    fontSize = 10.sp,
-                    color = if (selected) ApolloColors.SolarGold else ApolloColors.TextSecondary
-                )
+                if (selected) {
+                    Text(
+                        text = tab.label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * Obsidian-inspired floating circular spinning artwork orb with live circular progress ring.
+ */
+@Composable
+private fun FloatingArtworkProgressOrb(
+    state: PlaybackState,
+    onClick: () -> Unit
+) {
+    val track = state.currentTrack ?: return
+    val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+    val infinite = rememberInfiniteTransition()
+    val angle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart)
+    )
+
+    Box(
+        modifier = Modifier
+            .size(58.dp)
+            .clip(CircleShape)
+            .background(ApolloColors.GlassTint)
+            .border(1.dp, ApolloColors.GlassBorder, CircleShape)
+            .springClickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+            drawArc(
+                color = Color.White.copy(alpha = 0.16f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color.White,
+                startAngle = -90f,
+                sweepAngle = 360f * progress,
+                useCenter = false,
+                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+        ArtworkThumbnail(
+            artworkUri = track.artworkUri,
+            seed = track.album,
+            size = 42.dp,
+            cornerRadius = 21.dp,
+            modifier = Modifier.graphicsLayer {
+                rotationZ = if (state.isPlaying) angle else 0f
+            }
+        )
+    }
+}
+
 private fun tabIcon(tab: NavTab): ImageVector = when (tab) {
     NavTab.HOME -> Icons.Rounded.Home
-    NavTab.LIBRARY -> Icons.Rounded.LibraryMusic
     NavTab.SEARCH -> Icons.Rounded.Search
+    NavTab.LIBRARY -> Icons.Rounded.LibraryMusic
+    NavTab.SOURCES -> Icons.Rounded.CloudQueue
     NavTab.DSP -> Icons.Rounded.GraphicEq
 }

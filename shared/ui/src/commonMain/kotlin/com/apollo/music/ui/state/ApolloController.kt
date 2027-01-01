@@ -25,9 +25,10 @@ import kotlinx.coroutines.launch
 
 enum class NavTab(val label: String) {
     HOME("Home"),
-    LIBRARY("Library"),
     SEARCH("Search"),
-    DSP("Audio & EQ")
+    LIBRARY("Library"),
+    SOURCES("Sources"),
+    DSP("DSP")
 }
 
 enum class InspectorTab {
@@ -56,6 +57,12 @@ class ApolloController(
 
     val smartMixes: StateFlow<List<Playlist>> = library.smartMixes
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val savedSources: StateFlow<List<com.apollo.music.data.source.SavedSourceConfig>> = library.savedSources
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private val _trackLengthToleranceSec = MutableStateFlow(5)
+    val trackLengthToleranceSec: StateFlow<Int> = _trackLengthToleranceSec.asStateFlow()
 
     private val _selectedTab = MutableStateFlow(NavTab.HOME)
     val selectedTab: StateFlow<NavTab> = _selectedTab.asStateFlow()
@@ -124,6 +131,30 @@ class ApolloController(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
+    }
+
+    fun updateTrackLengthTolerance(seconds: Int) {
+        _trackLengthToleranceSec.value = seconds.coerceIn(1, 15)
+    }
+
+    fun addRemoteSource(config: com.apollo.music.data.source.SavedSourceConfig) {
+        scope.launch { library.addRemoteSource(config) }
+    }
+
+    fun toggleRemoteSource(config: com.apollo.music.data.source.SavedSourceConfig, enabled: Boolean) {
+        scope.launch { library.addRemoteSource(config.copy(enabled = enabled)) }
+    }
+
+    fun removeRemoteSource(config: com.apollo.music.data.source.SavedSourceConfig) {
+        scope.launch { library.removeRemoteSource(config) }
+    }
+
+    fun moveRemoteSource(fromIndex: Int, toIndex: Int) {
+        val current = savedSources.value.toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices) return
+        val item = current.removeAt(fromIndex)
+        current.add(toIndex, item)
+        scope.launch { library.saveSourceOrder(current) }
     }
 
     fun rescanLibrary() {

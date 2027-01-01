@@ -4,6 +4,7 @@ import com.apollo.music.core.model.EqProfile
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.sqrt
 import kotlin.math.tan
 import kotlin.math.tanh
 
@@ -41,39 +42,93 @@ class ReplayGainProcessor : DspProcessor {
 }
 
 /**
- * 10-band Cytomic trapezoidal State-Variable Filter (SVF) peaking EQ + preamp.
- * Numerically stable across sample rates (44.1kHz–192kHz) with zero-allocation hot loop.
+ * Stereo L/R balance processor (-1.0 = full left, 0.0 = center/bypass, +1.0 = full right).
+ */
+class BalanceProcessor : DspProcessor {
+    var balance: Float = 0f
+
+    override val isActive: Boolean
+        get() = abs(balance) > 0.005f
+
+    override fun configure(sampleRateHz: Int, channelCount: Int) = Unit
+
+    override fun process(block: AudioBlock) {
+        if (!isActive || block.channelCount < 2) return
+        val b = balance.coerceIn(-1f, 1f)
+        val leftGain = if (b > 0f) 1f - b else 1f
+        val rightGain = if (b < 0f) 1f + b else 1f
+        val samples = block.samples
+        val channels = block.channelCount
+        val frames = block.frameCount
+        var idx = 0
+        for (f in 0 until frames) {
+            samples[idx] *= leftGain
+            samples[idx + 1] *= rightGain
+            idx += channels
+        }
+    }
+
+    override fun reset() = Unit
+}
+
+/**
+ * Arbitrary-band Cytomic trapezoidal State-Variable Filter (SVF) Parametric & Graphic EQ.
+ * Supports up to 32 bands with PEAKING, LOW_SHELF, HIGH_SHELF, LOW_PASS, and HIGH_PASS filters
+ * so Poweramp JSON and AutoEQ / Squiglink presets run natively at exact frequency and Q.
  */
 class ParametricEqProcessor(
-    private val frequenciesHz: FloatArray = EqProfile.BAND_FREQUENCIES_HZ,
-    private val qFactor: Float = 1.41f
+    private val defaultFrequenciesHz: FloatArray = EqProfile.BAND_FREQUENCIES_HZ,
+    private val defaultQ: Float = 1.41f
 ) : DspProcessor {
+    companion object {
+        private const val MAX_BANDS = 32
+    }
+
     var enabled: Boolean = false
     var preampDb: Float = 0f
-    private val gainsDb = FloatArray(frequenciesHz.size)
+
+    private var bands: List<ParametricBand> = defaultFrequenciesHz.map { hz ->
+        ParametricBand(freqHz = hz, gainDb = 0f, qFactor = defaultQ, filterType = EqFilterType.PEAKING)
+    }
 
     private var sampleRateHz: Int = 44100
     private var channelCount: Int = 2
 
-    // Per-band SVF coefficients
-    private val a1 = FloatArray(frequenciesHz.size)
-    private val a2 = FloatArray(frequenciesHz.size)
-    private val a3 = FloatArray(frequenciesHz.size)
-    private val m1 = FloatArray(frequenciesHz.size)
-    private val bandActive = BooleanArray(frequenciesHz.size)
+    // Per-band Cytomic SVF coefficients
+    private val a1 = FloatArray(MAX_BANDS)
+    private val a2 = FloatArray(MAX_BANDS)
+    private val a3 = FloatArray(MAX_BANDS)
+    private val m0 = FloatArray(MAX_BANDS)
+    private val m1 = FloatArray(MAX_BANDS)
+    private val m2 = FloatArray(MAX_BANDS)
+    private val bandActive = BooleanArray(MAX_BANDS)
 
-    // Filter state: [band * maxChannels + channel]
-    private var ic1eq = FloatArray(frequenciesHz.size * 8)
-    private var ic2eq = FloatArray(frequenciesHz.size * 8)
+    // Filter state: [band * channelCount + channel]
+    private var ic1eq = FloatArray(MAX_BANDS * 8)
+    private var ic2eq = FloatArray(MAX_BANDS * 8)
 
     override val isActive: Boolean
-        get() = enabled && (abs(preampDb) > 0.01f || gainsDb.any { abs(it) > 0.01f })
+        get() = enabled && (abs(preampDb) > 0.01f || bands.any { b ->
+            b.enabled && (b.filterType == EqFilterType.LOW_PASS || b.filterType == EqFilterType.HIGH_PASS || abs(b.gainDb) > 0.01f)
+        })
 
     fun setGains(newPreampDb: Float, bandGainsDb: List<Float>) {
         preampDb = newPreampDb.coerceIn(-15f, 15f)
-        for (b in frequenciesHz.indices) {
-            gainsDb[b] = bandGainsDb.getOrElse(b) { 0f }.coerceIn(-15f, 15f)
+        bands = defaultFrequenciesHz.mapIndexed { idx, hz ->
+            ParametricBand(
+                freqHz = hz,
+                gainDb = bandGainsDb.getOrElse(idx) { 0f }.coerceIn(-15f, 15f),
+                qFactor = defaultQ,
+                filterType = EqFilterType.PEAKING
+            )
         }
+        recomputeCoefficients()
+    }
+
+    fun setParametricBands(newPreampDb: Float, newBands: List<ParametricBand>) {
+        preampDb = newPreampDb.coerceIn(-15f, 15f)
+        bands = newBands.take(MAX_BANDS)
+        reset()
         recomputeCoefficients()
     }
 
@@ -81,7 +136,7 @@ class ParametricEqProcessor(
         if (this.sampleRateHz != sampleRateHz || this.channelCount != channelCount) {
             this.sampleRateHz = sampleRateHz.coerceAtLeast(8000)
             this.channelCount = channelCount.coerceIn(1, 8)
-            val stateSize = frequenciesHz.size * this.channelCount
+            val stateSize = MAX_BANDS * this.channelCount
             if (ic1eq.size < stateSize) {
                 ic1eq = FloatArray(stateSize)
                 ic2eq = FloatArray(stateSize)
@@ -92,25 +147,75 @@ class ParametricEqProcessor(
     }
 
     private fun recomputeCoefficients() {
+        bandActive.fill(false)
         val sr = sampleRateHz.toDouble()
-        for (b in frequenciesHz.indices) {
-            val db = gainsDb[b]
-            val nyquistLimit = sr * 0.45
-            if (abs(db) <= 0.01f || frequenciesHz[b] >= nyquistLimit) {
-                bandActive[b] = false
+        val nyquistLimit = sr * 0.45
+
+        for (b in bands.indices) {
+            if (b >= MAX_BANDS) break
+            val band = bands[b]
+            val isPassFilter = band.filterType == EqFilterType.LOW_PASS || band.filterType == EqFilterType.HIGH_PASS
+            if (!band.enabled || band.freqHz >= nyquistLimit || band.freqHz < 10f || (!isPassFilter && abs(band.gainDb) <= 0.01f)) {
                 continue
             }
             bandActive[b] = true
-            val a = 10.0.pow(db / 40.0)
-            val g = tan(PI * frequenciesHz[b].toDouble() / sr)
-            val k = 1.0 / (qFactor.toDouble() * a)
+            val q = band.qFactor.toDouble().coerceIn(0.1, 12.0)
+            val a = 10.0.pow(band.gainDb.coerceIn(-15f, 15f) / 40.0)
+            val gBase = tan(PI * band.freqHz.toDouble() / sr)
+
+            val g: Double
+            val k: Double
+            val cM0: Double
+            val cM1: Double
+            val cM2: Double
+
+            when (band.filterType) {
+                EqFilterType.PEAKING -> {
+                    g = gBase
+                    k = 1.0 / (q * a)
+                    cM0 = 1.0
+                    cM1 = k * (a * a - 1.0)
+                    cM2 = 0.0
+                }
+                EqFilterType.LOW_SHELF -> {
+                    g = gBase / sqrt(a)
+                    k = 1.0 / q
+                    cM0 = 1.0
+                    cM1 = k * (a - 1.0)
+                    cM2 = a * a - 1.0
+                }
+                EqFilterType.HIGH_SHELF -> {
+                    g = gBase * sqrt(a)
+                    k = 1.0 / q
+                    cM0 = a * a
+                    cM1 = k * (1.0 - a) * a
+                    cM2 = 1.0 - a * a
+                }
+                EqFilterType.LOW_PASS -> {
+                    g = gBase
+                    k = 1.0 / q
+                    cM0 = 0.0
+                    cM1 = 0.0
+                    cM2 = 1.0
+                }
+                EqFilterType.HIGH_PASS -> {
+                    g = gBase
+                    k = 1.0 / q
+                    cM0 = 1.0
+                    cM1 = -k
+                    cM2 = -1.0
+                }
+            }
+
             val cA1 = 1.0 / (1.0 + g * (g + k))
             val cA2 = g * cA1
             val cA3 = g * cA2
             a1[b] = cA1.toFloat()
             a2[b] = cA2.toFloat()
             a3[b] = cA3.toFloat()
-            m1[b] = (k * (a * a - 1.0)).toFloat()
+            m0[b] = cM0.toFloat()
+            m1[b] = cM1.toFloat()
+            m2[b] = cM2.toFloat()
         }
     }
 
@@ -131,12 +236,14 @@ class ParametricEqProcessor(
             }
         }
 
-        for (b in frequenciesHz.indices) {
-            if (!bandActive[b]) continue
+        for (b in bands.indices) {
+            if (b >= MAX_BANDS || !bandActive[b]) continue
             val cA1 = a1[b]
             val cA2 = a2[b]
             val cA3 = a3[b]
+            val cM0 = m0[b]
             val cM1 = m1[b]
+            val cM2 = m2[b]
             val bandStateOffset = b * channels
             for (ch in 0 until channels) {
                 var s1 = ic1eq[bandStateOffset + ch]
@@ -149,7 +256,7 @@ class ParametricEqProcessor(
                     val v2 = s2 + cA2 * s1 + cA3 * v3
                     s1 = 2f * v1 - s1
                     s2 = 2f * v2 - s2
-                    val out = v0 + cM1 * v1
+                    val out = cM0 * v0 + cM1 * v1 + cM2 * v2
                     samples[idx] = if (out.isFinite()) out else 0f
                     idx += channels
                 }
@@ -203,12 +310,13 @@ class PeakLimiterProcessor(
 }
 
 /**
- * Canonical Float32 DSP chain shared across Android (PrecisionAudioSink) and Desktop (JVM PCM Engine).
- * Guarantees true bit-exact bypass when EQ and ReplayGain are inactive.
+ * Canonical Float32 DSP chain shared across Android (PrecisionAudioProcessor) and Desktop (JVM PCM Engine).
+ * Guarantees true bit-exact bypass when EQ, ReplayGain, and Balance are inactive.
  */
 class DspChain {
     val replayGain = ReplayGainProcessor()
     val eq = ParametricEqProcessor()
+    val balance = BalanceProcessor()
     val limiter = PeakLimiterProcessor()
 
     /**
@@ -216,7 +324,7 @@ class DspChain {
      * byte-identically to the output device.
      */
     val isBitExactBypass: Boolean
-        get() = !replayGain.isActive && !eq.isActive
+        get() = !replayGain.isActive && !eq.isActive && !balance.isActive
 
     fun applyProfile(profile: EqProfile, trackReplayGainDb: Float? = null) {
         replayGain.enabled = profile.replayGainEnabled
@@ -226,9 +334,18 @@ class DspChain {
         limiter.enabled = profile.limiterEnabled
     }
 
+    /** Applies an imported Poweramp JSON or AutoEQ Parametric preset at exact frequencies & Q. */
+    fun applyShareablePreset(preset: ShareableEqPreset, enabled: Boolean = true) {
+        eq.enabled = enabled
+        eq.setParametricBands(preset.preampDb, preset.bands)
+        balance.balance = preset.balance
+        limiter.enabled = preset.limiterEnabled
+    }
+
     fun configure(sampleRateHz: Int, channelCount: Int) {
         replayGain.configure(sampleRateHz, channelCount)
         eq.configure(sampleRateHz, channelCount)
+        balance.configure(sampleRateHz, channelCount)
         limiter.configure(sampleRateHz, channelCount)
     }
 
@@ -236,12 +353,14 @@ class DspChain {
         if (isBitExactBypass) return
         replayGain.process(block)
         eq.process(block)
+        balance.process(block)
         limiter.process(block)
     }
 
     fun reset() {
         replayGain.reset()
         eq.reset()
+        balance.reset()
         limiter.reset()
     }
 }

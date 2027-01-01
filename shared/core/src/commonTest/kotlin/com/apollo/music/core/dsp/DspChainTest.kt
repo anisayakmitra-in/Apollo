@@ -98,4 +98,39 @@ class DspChainTest {
             assertTrue(abs(decoded - testValues[i]) <= 1, "PCM16 round-trip diff > 1 at $i")
         }
     }
+
+    @Test
+    fun parametricLowShelfAndBalanceWorkCorrectly() {
+        val chain = DspChain()
+        val preset = ShareableEqPreset(
+            name = "Bass Shelf + Right Pan",
+            preampDb = 0f,
+            balance = 0.5f, // Left attenuated by 50%, Right untouched
+            limiterEnabled = false,
+            bands = listOf(
+                ParametricBand(freqHz = 120f, gainDb = 6.0f, qFactor = 0.71f, filterType = EqFilterType.LOW_SHELF)
+            )
+        )
+        chain.applyShareablePreset(preset, enabled = true)
+        chain.configure(44100, 2)
+        assertFalse(chain.isBitExactBypass)
+
+        val block = AudioBlock(2048)
+        block.prepare(frameCount = 1024, channelCount = 2, sampleRateHz = 44100)
+        for (f in 0 until 1024) {
+            val s = sin(2.0 * PI * 50.0 * f / 44100.0).toFloat() * 0.25f
+            block.samples[f * 2] = s
+            block.samples[f * 2 + 1] = s
+        }
+        chain.process(block)
+
+        var peakLeft = 0f
+        var peakRight = 0f
+        for (f in 512 until 1024) {
+            peakLeft = maxOf(peakLeft, abs(block.samples[f * 2]))
+            peakRight = maxOf(peakRight, abs(block.samples[f * 2 + 1]))
+        }
+        assertTrue(peakRight > 0.40f, "6dB Low Shelf at 50Hz should boost right channel > 0.40, was $peakRight")
+        assertTrue(abs(peakLeft / peakRight - 0.5f) < 0.05f, "Balance +0.5 should make left ~50% of right")
+    }
 }
