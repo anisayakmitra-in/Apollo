@@ -122,6 +122,11 @@ fun EqualizerScreen(
                     )
                 }
 
+                com.apollo.music.ui.components.EqResponseCurveCanvas(
+                    bandGainsDb = eq.bandGainsDb,
+                    enabled = eq.enabled
+                )
+
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(EqProfile.PRESETS.entries.toList()) { (name, gains) ->
                         FilterChip(

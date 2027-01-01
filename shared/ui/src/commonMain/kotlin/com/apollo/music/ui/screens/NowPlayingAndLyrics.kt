@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,7 @@ import com.apollo.music.core.lyrics.ParsedLyrics
 import com.apollo.music.core.model.PlaybackState
 import com.apollo.music.core.model.RepeatMode
 import com.apollo.music.ui.components.ArtworkThumbnail
+import com.apollo.music.ui.components.springClickable
 import com.apollo.music.ui.theme.ApolloColors
 import com.apollo.music.ui.theme.formatDuration
 import com.apollo.music.ui.visuals.FluidMeshBackdrop
@@ -128,7 +130,14 @@ fun NowPlayingOverlay(
 
             Spacer(Modifier.height(16.dp))
 
-            // Main center area: Artwork, Synced Lyrics, or Up Next Queue
+            // Main center area: Breathing Artwork, Depth-Blurred Synced Lyrics, or Up Next Queue
+            val artScale by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (state.isPlaying) 1.0f else 0.91f,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                    stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+                )
+            )
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
@@ -138,8 +147,12 @@ fun NowPlayingOverlay(
                         ArtworkThumbnail(
                             artworkUri = track.artworkUri,
                             seed = track.album,
-                            size = 290.dp,
-                            cornerRadius = 24.dp
+                            size = 300.dp,
+                            cornerRadius = 26.dp,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = artScale
+                                scaleY = artScale
+                            }
                         )
                     }
                     NowPlayingMode.LYRICS -> {
@@ -158,9 +171,9 @@ fun NowPlayingOverlay(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Track title + artist + Bit-Exact badge
+            // Track title + artist + BitChord-style inline live lyric line
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = track.title,
@@ -176,25 +189,37 @@ fun NowPlayingOverlay(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val activeLyricLine = lyrics?.let { l ->
+                    val i = l.activeLineIndex(state.positionMs)
+                    if (i >= 0) l.lines.getOrNull(i)?.text else null
+                }
+                if (!activeLyricLine.isNullOrBlank() && mode == NowPlayingMode.ARTWORK) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "$activeLyricLine  ›",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ApolloColors.SolarGold.copy(alpha = 0.92f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { mode = NowPlayingMode.LYRICS }
+                    )
+                }
             }
 
-            // Scrubber
-            Spacer(Modifier.height(12.dp))
-            Slider(
-                value = progress,
-                onValueChange = { frac -> onSeek((frac * state.durationMs).toLong()) },
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = ApolloColors.SolarGold,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                )
+            // Sleek Pill Scrubber (Apple Music / BitChord feel)
+            Spacer(Modifier.height(10.dp))
+            com.apollo.music.ui.components.SleekPillScrubber(
+                progress = progress,
+                onSeekFraction = { frac -> onSeek((frac * state.durationMs).toLong()) },
+                accentColor = Color.White
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatDuration(state.positionMs), fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
-                Text("-${formatDuration((state.durationMs - state.positionMs).coerceAtLeast(0L))}", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
+                Text(formatDuration(state.positionMs), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                Text("-${formatDuration((state.durationMs - state.positionMs).coerceAtLeast(0L))}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
             }
 
-            // Transport controls
+            // Transport controls with spring press physics
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -209,14 +234,14 @@ fun NowPlayingOverlay(
                     )
                 }
                 IconButton(onClick = onSkipPrevious, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(34.dp))
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
                 Box(
                     modifier = Modifier
-                        .size(66.dp)
+                        .size(68.dp)
                         .clip(CircleShape)
                         .background(Color.White)
-                        .clickable(onClick = onTogglePlay),
+                        .springClickable(onClick = onTogglePlay),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -227,7 +252,7 @@ fun NowPlayingOverlay(
                     )
                 }
                 IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(34.dp))
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
                 IconButton(onClick = onCycleRepeat) {
                     Icon(
@@ -243,7 +268,8 @@ fun NowPlayingOverlay(
 }
 
 /**
- * Apple Music-inspired synced lyrics renderer with auto-scroll, active-line glow, and tap-to-seek.
+ * Apple Music-inspired synced lyrics renderer with depth-of-field blur on inactive lines,
+ * spring active-line scaling, word-by-word solar highlight, and tap-to-seek.
  */
 @Composable
 fun SyncedLyricsPanel(
@@ -276,13 +302,24 @@ fun SyncedLyricsPanel(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 32.dp, horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         itemsIndexed(lyrics.lines) { idx, line ->
             val isActive = idx == activeIndex
             val activeWordIdx = if (isActive) lyrics.activeWordIndex(idx, positionMs) else -1
+            val lineScale by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (isActive) 1.03f else 0.96f,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy
+                )
+            )
             val lineModifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = lineScale
+                    scaleY = lineScale
+                    alpha = if (isActive) 1f else 0.36f
+                }
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(enabled = lyrics.isSynced) { onSeek(line.startTimeMs) }
                 .padding(vertical = 2.dp)
@@ -303,18 +340,18 @@ fun SyncedLyricsPanel(
                 }
                 Text(
                     text = annotated,
-                    fontSize = 24.sp,
-                    lineHeight = 32.sp,
+                    fontSize = 26.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = lineModifier
                 )
             } else {
                 Text(
                     text = line.text.ifBlank { "♪" },
-                    fontSize = if (isActive) 24.sp else 19.sp,
-                    lineHeight = if (isActive) 32.sp else 26.sp,
+                    fontSize = if (isActive) 26.sp else 20.sp,
+                    lineHeight = if (isActive) 34.sp else 27.sp,
                     fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = if (isActive) Color.White else Color.White.copy(alpha = 0.34f),
+                    color = Color.White,
                     modifier = lineModifier
                 )
             }

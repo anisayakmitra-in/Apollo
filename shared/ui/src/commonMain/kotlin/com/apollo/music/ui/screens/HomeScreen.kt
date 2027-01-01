@@ -288,12 +288,19 @@ fun TrackRow(
                 }
             }
         }
-        Text(
-            text = formatDuration(track.durationMs),
-            fontSize = 12.sp,
-            color = ApolloColors.TextSecondary,
-            modifier = Modifier.padding(horizontal = 6.dp)
-        )
+        if (isActive) {
+            com.apollo.music.ui.components.AudioWaveformBars(
+                isPlaying = true,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+        } else {
+            Text(
+                text = formatDuration(track.durationMs),
+                fontSize = 12.sp,
+                color = ApolloColors.TextSecondary,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+        }
         IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
             Icon(Icons.Rounded.PushPin, contentDescription = "Pin", tint = ApolloColors.TextSecondary, modifier = Modifier.size(16.dp))
         }
