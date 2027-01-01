@@ -95,6 +95,31 @@ class ApolloController(
     private val _inspectorTab = MutableStateFlow(InspectorTab.LYRICS)
     val inspectorTab: StateFlow<InspectorTab> = _inspectorTab.asStateFlow()
 
+    private val onlineCatalog = com.apollo.music.data.source.OnlineCatalogService()
+    private var onlineSearchJob: kotlinx.coroutines.Job? = null
+    private var exploreLoadJob: kotlinx.coroutines.Job? = null
+
+    private val _onlineHomeTracks = MutableStateFlow<List<Track>>(emptyList())
+    val onlineHomeTracks: StateFlow<List<Track>> = _onlineHomeTracks.asStateFlow()
+
+    private val _isLoadingOnlineHome = MutableStateFlow(false)
+    val isLoadingOnlineHome: StateFlow<Boolean> = _isLoadingOnlineHome.asStateFlow()
+
+    private val _onlineSearchResults = MutableStateFlow<List<Track>>(emptyList())
+    val onlineSearchResults: StateFlow<List<Track>> = _onlineSearchResults.asStateFlow()
+
+    private val _isSearchingOnline = MutableStateFlow(false)
+    val isSearchingOnline: StateFlow<Boolean> = _isSearchingOnline.asStateFlow()
+
+    private val _exploreTracks = MutableStateFlow<List<Track>>(emptyList())
+    val exploreTracks: StateFlow<List<Track>> = _exploreTracks.asStateFlow()
+
+    private val _activeExploreCategory = MutableStateFlow<String?>(null)
+    val activeExploreCategory: StateFlow<String?> = _activeExploreCategory.asStateFlow()
+
+    private val _isLoadingExplore = MutableStateFlow(false)
+    val isLoadingExplore: StateFlow<Boolean> = _isLoadingExplore.asStateFlow()
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -130,12 +155,26 @@ class ApolloController(
                 }
         }
 
-        // Initial scan + fallback sample showcase if library is empty
+        // Initial local scan + fallback sample showcase if library is empty
         scope.launch {
             val found = library.scanAllSources()
             if (found == 0) {
                 library.seedDemoTracksIfEmpty(sampleShowcaseTracks())
             }
+        }
+
+        // Auto-load live online trending catalog for Home & Explore
+        refreshOnlineHome()
+    }
+
+    fun refreshOnlineHome() {
+        scope.launch {
+            _isLoadingOnlineHome.value = true
+            val fetched = runCatching { onlineCatalog.fetchHomeTrending() }.getOrDefault(emptyList())
+            if (fetched.isNotEmpty()) {
+                _onlineHomeTracks.value = fetched
+            }
+            _isLoadingOnlineHome.value = false
         }
     }
 
@@ -212,6 +251,31 @@ class ApolloController(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
+        onlineSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _onlineSearchResults.value = emptyList()
+            _isSearchingOnline.value = false
+            return
+        }
+        onlineSearchJob = scope.launch {
+            _isSearchingOnline.value = true
+            kotlinx.coroutines.delay(350L)
+            val found = runCatching { onlineCatalog.searchOnline(trimmed) }.getOrDefault(emptyList())
+            _onlineSearchResults.value = found
+            _isSearchingOnline.value = false
+        }
+    }
+
+    fun loadExploreCategory(title: String, query: String) {
+        _activeExploreCategory.value = title
+        exploreLoadJob?.cancel()
+        exploreLoadJob = scope.launch {
+            _isLoadingExplore.value = true
+            val found = runCatching { onlineCatalog.fetchCategory(query) }.getOrDefault(emptyList())
+            _exploreTracks.value = found
+            _isLoadingExplore.value = false
+        }
     }
 
     fun updateTrackLengthTolerance(seconds: Int) {
@@ -244,6 +308,7 @@ class ApolloController(
             runCatching { library.scanAllSources() }
             _isScanning.value = false
         }
+        refreshOnlineHome()
     }
 
     fun triggerAddFolder() {
@@ -251,7 +316,19 @@ class ApolloController(
     }
 
     fun playTrackFromList(list: List<Track>, index: Int) {
-        engine.playQueue(list, index)
+        val target = list.getOrNull(index) ?: return
+        val needsResolve = target.sourceId.startsWith("jiosaavn:") ||
+            target.sourceId == "ytmusic_innertube" ||
+            target.uri.contains("youtube.com/watch")
+        if (!needsResolve) {
+            engine.playQueue(list, index)
+            return
+        }
+        scope.launch {
+            val resolvedTarget = runCatching { onlineCatalog.resolvePlayableTrack(target) }.getOrDefault(target)
+            val updatedQueue = list.toMutableList().apply { this[index] = resolvedTarget }
+            engine.playQueue(updatedQueue, index)
+        }
     }
 
     fun playPlaylist(playlist: Playlist) {

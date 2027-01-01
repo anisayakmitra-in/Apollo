@@ -59,6 +59,47 @@ class YouTubeMusicSource(
         parseInnertubeSearchJson(resp.bodyAsText(), sourceId)
     }.getOrDefault(emptyList())
 
+    /**
+     * Resolves a direct playable audio stream URL (audio/mp4 or audio/webm) via Innertube player endpoint.
+     */
+    suspend fun resolveStreamUrl(videoId: String): String? = runCatching {
+        val body = """
+            {
+              "videoId": ${Json.encodeToString(kotlinx.serialization.serializer<String>(), videoId)},
+              "context": {
+                "client": {
+                  "clientName": "ANDROID_MUSIC",
+                  "clientVersion": "7.21.50",
+                  "androidSdkVersion": 34,
+                  "hl": "en",
+                  "gl": "IN"
+                }
+              }
+            }
+        """.trimIndent()
+        val resp = client.post("https://music.youtube.com/youtubei/v1/player?prettyPrint=false") {
+            contentType(ContentType.Application.Json)
+            header("User-Agent", "com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 14)")
+            setBody(body)
+        }
+        if (!resp.status.isSuccess()) return@runCatching null
+        val root = json.parseToJsonElement(resp.bodyAsText()).jsonObject
+        val formats = root["streamingData"]?.jsonObject?.get("adaptiveFormats")?.jsonArray
+            ?: return@runCatching null
+        val audioFormats = formats.mapNotNull { el ->
+            val obj = el.jsonObject
+            val mime = obj["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val url = obj["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            if (!mime.startsWith("audio/")) return@mapNotNull null
+            val bitrate = obj["bitrate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+            Triple(mime, bitrate, url)
+        }
+        // Prefer highest-bitrate audio/mp4 (AAC) or audio/webm (Opus)
+        audioFormats.maxByOrNull { (mime, bitrate, _) ->
+            bitrate + if (mime.contains("mp4")) 10_000 else 0
+        }?.third
+    }.getOrNull()
+
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,32 +46,42 @@ import com.apollo.music.ui.theme.LocalApolloTokens
 
 private data class ExploreCategory(
     val title: String,
+    val query: String,
     val startColor: Color,
     val endColor: Color,
     val seed: String
 )
 
 private val DefaultExploreCategories = listOf(
-    ExploreCategory("Chill & Relax", Color(0xFF0D9488), Color(0xFF134E4A), "chill"),
-    ExploreCategory("Pure Energy", Color(0xFFEA580C), Color(0xFF7C2D12), "energy"),
-    ExploreCategory("Love & Romance", Color(0xFFDB2777), Color(0xFF701A75), "romance"),
-    ExploreCategory("Focus & Study", Color(0xFF4F46E5), Color(0xFF1E1B4B), "focus"),
-    ExploreCategory("On The Road", Color(0xFF059669), Color(0xFF064E3B), "road"),
-    ExploreCategory("Party & Dance", Color(0xFFD97706), Color(0xFF78350F), "party"),
-    ExploreCategory("Gaming Beats", Color(0xFF7C3AED), Color(0xFF3B0764), "gaming"),
-    ExploreCategory("Night & Sleep", Color(0xFF1E3A8A), Color(0xFF0F172A), "night")
+    ExploreCategory("Chill & Relax", "chill lofi acoustic relax", Color(0xFF0D9488), Color(0xFF134E4A), "chill"),
+    ExploreCategory("Pure Energy", "workout gym energy hits", Color(0xFFEA580C), Color(0xFF7C2D12), "energy"),
+    ExploreCategory("Love & Romance", "hindi bengali romantic hits", Color(0xFFDB2777), Color(0xFF701A75), "romance"),
+    ExploreCategory("Focus & Study", "instrumental focus piano study", Color(0xFF4F46E5), Color(0xFF1E1B4B), "focus"),
+    ExploreCategory("On The Road", "road trip travel songs", Color(0xFF059669), Color(0xFF064E3B), "road"),
+    ExploreCategory("Party & Dance", "bollywood dance club party", Color(0xFFD97706), Color(0xFF78350F), "party"),
+    ExploreCategory("Gaming Beats", "phonk edm gaming electronic", Color(0xFF7C3AED), Color(0xFF3B0764), "gaming"),
+    ExploreCategory("Night & Sleep", "late night peaceful melodies", Color(0xFF1E3A8A), Color(0xFF0F172A), "night")
 )
 
 @Composable
 fun ExploreScreen(
     tracks: List<Track>,
+    onlineTracks: List<Track> = emptyList(),
+    exploreTracks: List<Track> = emptyList(),
+    activeCategory: String? = null,
+    isLoadingCategory: Boolean = false,
+    currentTrackId: String? = null,
     smartMixes: List<Playlist>,
+    onSelectCategory: (String, String) -> Unit = { _, _ -> },
     onPlayTrack: (List<Track>, Int) -> Unit,
     onPlayMix: (Playlist) -> Unit,
+    onToggleLike: (String) -> Unit = {},
+    onTogglePin: (Track) -> Unit = {},
     onOpenSettings: () -> Unit,
     bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
 ) {
     val tokens = LocalApolloTokens.current
+    val featuredPool = onlineTracks.ifEmpty { tracks }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -93,7 +102,7 @@ fun ExploreScreen(
             ) {
                 Column {
                     Text(
-                        text = "DISCOVER",
+                        text = "DISCOVER ONLINE",
                         fontSize = 11.sp,
                         letterSpacing = 3.sp,
                         fontWeight = FontWeight.Bold,
@@ -102,7 +111,7 @@ fun ExploreScreen(
                     Text(
                         text = "Explore",
                         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = ApolloColors.TextPrimary
+                        color = tokens.textPrimary
                     )
                 }
                 IconButton(
@@ -113,18 +122,18 @@ fun ExploreScreen(
                         .background(tokens.surface)
                         .border(1.dp, tokens.border, CircleShape)
                 ) {
-                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = ApolloColors.TextPrimary)
+                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = tokens.textPrimary)
                 }
             }
         }
 
-        // 2-Column Vibrant Mood & Genre Categories Grid
+        // 2-Column Vibrant Mood & Genre Categories Grid (fetches live online tracks on tap!)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = "Browse Categories",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = ApolloColors.TextPrimary
+                    color = tokens.textPrimary
                 )
                 DefaultExploreCategories.chunked(2).forEachIndexed { rowIdx, pair ->
                     Row(
@@ -132,18 +141,20 @@ fun ExploreScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         pair.forEachIndexed { colIdx, cat ->
-                            val trackIdx = if (tracks.isEmpty()) 0 else (rowIdx * 2 + colIdx) % tracks.size
-                            val sampleArt = tracks.getOrNull(trackIdx)?.artworkUri
+                            val sampleArt = featuredPool.getOrNull((rowIdx * 2 + colIdx) % featuredPool.size.coerceAtLeast(1))?.artworkUri
+                            val isSelected = activeCategory == cat.title
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(104.dp)
                                     .clip(RoundedCornerShape(tokens.cardRadius))
                                     .background(Brush.linearGradient(listOf(cat.startColor, cat.endColor)))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(tokens.cardRadius))
-                                    .springClickable {
-                                        if (tracks.isNotEmpty()) onPlayTrack(tracks, trackIdx)
-                                    }
+                                    .border(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(tokens.cardRadius)
+                                    )
+                                    .springClickable { onSelectCategory(cat.title, cat.query) }
                                     .padding(14.dp)
                             ) {
                                 Text(
@@ -176,40 +187,59 @@ fun ExploreScreen(
             }
         }
 
-        // Curated Lossless & Smart Mixes Shelf
-        if (smartMixes.isNotEmpty() || tracks.isNotEmpty()) {
+        // Live Online Results for the tapped Category
+        if (activeCategory != null) {
+            item {
+                Text(
+                    text = if (isLoadingCategory) "Loading $activeCategory..." else "$activeCategory (${exploreTracks.size})",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = tokens.accent
+                )
+            }
+            itemsIndexed(exploreTracks, key = { _, t -> "cat_${t.id}" }) { idx, track ->
+                TrackRow(
+                    track = track,
+                    isActive = track.id == currentTrackId,
+                    onClick = { onPlayTrack(exploreTracks, idx) },
+                    onToggleLike = { onToggleLike(track.id) },
+                    onTogglePin = { onTogglePin(track) }
+                )
+            }
+        }
+
+        // Featured Online Picks Shelf
+        if (featuredPool.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Curated Mixes",
+                        text = if (onlineTracks.isNotEmpty()) "Featured Online" else "Curated Mixes",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ApolloColors.TextPrimary
+                        color = tokens.textPrimary
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(tracks.take(6), key = { "exp_${it.id}" }) { track ->
-                            val idx = tracks.indexOf(track)
+                        itemsIndexed(featuredPool.take(10), key = { _, t -> "exp_${t.id}" }) { idx, track ->
                             Column(
                                 modifier = Modifier
-                                    .width(146.dp)
+                                    .width(142.dp)
                                     .clip(RoundedCornerShape(tokens.cardRadius))
                                     .background(tokens.surface)
                                     .border(1.dp, tokens.border, RoundedCornerShape(tokens.cardRadius))
-                                    .clickable { onPlayTrack(tracks, idx) }
+                                    .clickable { onPlayTrack(featuredPool, idx) }
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                ArtworkThumbnail(track.artworkUri, track.album, size = 126.dp, cornerRadius = 12.dp)
+                                ArtworkThumbnail(track.artworkUri, track.album, size = 122.dp, cornerRadius = 12.dp)
                                 Text(
-                                    text = track.album,
-                                    color = ApolloColors.TextPrimary,
+                                    text = track.title,
+                                    color = tokens.textPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = track.quality.badgeLabel(),
-                                    color = if (track.quality.isLossless) ApolloColors.LosslessMint else ApolloColors.TextSecondary,
+                                    text = track.artist,
+                                    color = tokens.textSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

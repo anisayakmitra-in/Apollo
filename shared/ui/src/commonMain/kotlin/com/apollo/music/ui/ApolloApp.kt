@@ -328,9 +328,19 @@ private fun MainTabContent(
         return
     }
 
+    val onlineHomeTracks by controller.onlineHomeTracks.collectAsState()
+    val isLoadingOnlineHome by controller.isLoadingOnlineHome.collectAsState()
+    val onlineSearchResults by controller.onlineSearchResults.collectAsState()
+    val isSearchingOnline by controller.isSearchingOnline.collectAsState()
+    val exploreTracks by controller.exploreTracks.collectAsState()
+    val activeExploreCategory by controller.activeExploreCategory.collectAsState()
+    val isLoadingExplore by controller.isLoadingExplore.collectAsState()
+
     when (selectedTab) {
         NavTab.HOME -> HomeScreen(
             tracks = tracks,
+            onlineTracks = onlineHomeTracks,
+            isLoadingOnline = isLoadingOnlineHome,
             pins = pins,
             smartMixes = smartMixes,
             currentTrackId = playback.currentTrack?.id,
@@ -346,9 +356,17 @@ private fun MainTabContent(
         )
         NavTab.EXPLORE -> ExploreScreen(
             tracks = tracks,
+            onlineTracks = onlineHomeTracks,
+            exploreTracks = exploreTracks,
+            activeCategory = activeExploreCategory,
+            isLoadingCategory = isLoadingExplore,
+            currentTrackId = playback.currentTrack?.id,
             smartMixes = smartMixes,
+            onSelectCategory = controller::loadExploreCategory,
             onPlayTrack = controller::playTrackFromList,
             onPlayMix = controller::playPlaylist,
+            onToggleLike = controller::toggleLike,
+            onTogglePin = controller::togglePinTrack,
             onOpenSettings = controller::openSettings,
             bottomPadding = bottomPadding
         )
@@ -363,6 +381,8 @@ private fun MainTabContent(
         NavTab.SEARCH -> SearchScreen(
             query = searchQuery,
             tracks = tracks,
+            onlineResults = onlineSearchResults,
+            isSearchingOnline = isSearchingOnline,
             currentTrackId = playback.currentTrack?.id,
             onQueryChange = controller::updateSearchQuery,
             onPlayTrack = controller::playTrackFromList,

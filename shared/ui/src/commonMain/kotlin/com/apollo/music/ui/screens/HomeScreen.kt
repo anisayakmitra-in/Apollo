@@ -62,6 +62,8 @@ private val HomeMoodFilters = listOf("All", "Hi-Res", "Chill", "Energy", "Focus"
 @Composable
 fun HomeScreen(
     tracks: List<Track>,
+    onlineTracks: List<Track> = emptyList(),
+    isLoadingOnline: Boolean = false,
     pins: List<PinnedItem>,
     smartMixes: List<Playlist>,
     currentTrackId: String?,
@@ -153,6 +155,66 @@ fun HomeScreen(
                             .clickable { selectedMood = mood }
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     )
+                }
+            }
+        }
+
+        // Live Online Trending Shelf (JioSaavn 320 kbps + YouTube Music)
+        if (onlineTracks.isNotEmpty() || isLoadingOnline) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Trending Online",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = tokens.textPrimary
+                        )
+                        Text(
+                            text = if (isLoadingOnline) "Loading..." else "320k Stream",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.accent
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        itemsIndexed(onlineTracks, key = { _, t -> "home_on_${t.id}" }) { idx, track ->
+                            Column(
+                                modifier = Modifier
+                                    .width(136.dp)
+                                    .clip(RoundedCornerShape(tokens.cardRadius))
+                                    .background(tokens.surface)
+                                    .border(
+                                        1.dp,
+                                        if (track.id == currentTrackId) tokens.accent else tokens.border,
+                                        RoundedCornerShape(tokens.cardRadius)
+                                    )
+                                    .clickable { onPlayTrack(onlineTracks, idx) }
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ArtworkThumbnail(track.artworkUri, track.album, size = 116.dp, cornerRadius = 12.dp)
+                                Text(
+                                    text = track.title,
+                                    color = if (track.id == currentTrackId) tokens.accent else tokens.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = track.artist,
+                                    color = tokens.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -147,6 +147,8 @@ fun LibraryScreen(
 fun SearchScreen(
     query: String,
     tracks: List<Track>,
+    onlineResults: List<Track> = emptyList(),
+    isSearchingOnline: Boolean = false,
     currentTrackId: String?,
     onQueryChange: (String) -> Unit,
     onPlayTrack: (List<Track>, Int) -> Unit,
@@ -154,8 +156,9 @@ fun SearchScreen(
     onTogglePin: (Track) -> Unit,
     bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
 ) {
-    val results = remember(query, tracks) {
-        if (query.isBlank()) tracks.take(15)
+    val tokens = com.apollo.music.ui.theme.LocalApolloTokens.current
+    val localResults = remember(query, tracks) {
+        if (query.isBlank()) tracks.take(12)
         else {
             val q = query.trim().lowercase()
             tracks.filter {
@@ -171,22 +174,22 @@ fun SearchScreen(
         Text(
             text = "Search",
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            color = ApolloColors.TextPrimary
+            color = tokens.textPrimary
         )
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Songs, artists, albums, folders...") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            placeholder = { Text("Search online & local songs, artists...", color = tokens.textSecondary) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = tokens.textSecondary) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = ApolloColors.SolarGold,
-                unfocusedBorderColor = ApolloColors.GlassBorder,
-                focusedContainerColor = ApolloColors.GlassTint,
-                unfocusedContainerColor = ApolloColors.GlassTint,
-                focusedTextColor = ApolloColors.TextPrimary,
-                unfocusedTextColor = ApolloColors.TextPrimary
+                focusedBorderColor = tokens.accent,
+                unfocusedBorderColor = tokens.border,
+                focusedContainerColor = tokens.surface,
+                unfocusedContainerColor = tokens.surface,
+                focusedTextColor = tokens.textPrimary,
+                unfocusedTextColor = tokens.textPrimary
             ),
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
         )
@@ -195,14 +198,58 @@ fun SearchScreen(
             contentPadding = bottomPadding,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            itemsIndexed(results, key = { _, t -> t.id }) { idx, track ->
-                TrackRow(
-                    track = track,
-                    isActive = track.id == currentTrackId,
-                    onClick = { onPlayTrack(results, idx) },
-                    onToggleLike = { onToggleLike(track.id) },
-                    onTogglePin = { onTogglePin(track) }
-                )
+            if (isSearchingOnline) {
+                item {
+                    Text(
+                        text = "Searching online (JioSaavn 320k + YouTube Music)...",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tokens.accent,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                }
+            }
+            if (onlineResults.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "ONLINE RESULTS (${onlineResults.size})",
+                        fontSize = 11.sp,
+                        letterSpacing = 1.6.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.accent,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                    )
+                }
+                itemsIndexed(onlineResults, key = { _, t -> "on_${t.id}" }) { idx, track ->
+                    TrackRow(
+                        track = track,
+                        isActive = track.id == currentTrackId,
+                        onClick = { onPlayTrack(onlineResults, idx) },
+                        onToggleLike = { onToggleLike(track.id) },
+                        onTogglePin = { onTogglePin(track) }
+                    )
+                }
+            }
+            if (localResults.isNotEmpty()) {
+                item {
+                    Text(
+                        text = if (query.isBlank()) "LOCAL LIBRARY" else "LOCAL MATCHES (${localResults.size})",
+                        fontSize = 11.sp,
+                        letterSpacing = 1.6.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.textSecondary,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                    )
+                }
+                itemsIndexed(localResults, key = { _, t -> "loc_${t.id}" }) { idx, track ->
+                    TrackRow(
+                        track = track,
+                        isActive = track.id == currentTrackId,
+                        onClick = { onPlayTrack(localResults, idx) },
+                        onToggleLike = { onToggleLike(track.id) },
+                        onTogglePin = { onTogglePin(track) }
+                    )
+                }
             }
         }
     }
