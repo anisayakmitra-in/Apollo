@@ -38,7 +38,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "Apollo"
             // jpackage (.msi/.deb) requires major version >= 1
-            packageVersion = "1.0.8"
+            packageVersion = "1.0.9"
             description = "Apollo — Zero-tradeoff Music Player for Android, Wear OS, Windows, and Linux"
             linux {
                 menuGroup = "AudioVideo"
