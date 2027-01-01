@@ -383,6 +383,24 @@ class ApolloController(
         }
     }
 
+    fun playNext(track: Track) {
+        scope.launch {
+            val resolved = runCatching { onlineCatalog.resolvePlayableTrack(track) }.getOrDefault(track)
+            engine.enqueueNext(resolved)
+        }
+    }
+
+    fun addToQueue(track: Track) {
+        scope.launch {
+            val resolved = runCatching { onlineCatalog.resolvePlayableTrack(track) }.getOrDefault(track)
+            engine.enqueueLast(resolved)
+        }
+    }
+
+    fun removeFromQueue(index: Int) {
+        engine.removeQueueItem(index)
+    }
+
     fun playPlaylist(playlist: Playlist) {
         val byId = tracks.value.associateBy { it.id }
         val resolved = playlist.trackIds.mapNotNull { byId[it] }

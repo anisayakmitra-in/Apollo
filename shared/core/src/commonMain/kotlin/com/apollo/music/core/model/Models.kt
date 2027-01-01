@@ -198,6 +198,41 @@ data class PlaybackState(
 )
 
 /**
+ * Pure, deterministic queue manipulation helpers shared by Android and Desktop engines.
+ */
+object QueueOps {
+    fun insertNext(queue: List<Track>, currentIndex: Int, track: Track): Pair<List<Track>, Int> {
+        if (queue.isEmpty() || currentIndex !in queue.indices) {
+            return listOf(track) to 0
+        }
+        val mutable = queue.toMutableList()
+        val insertPos = (currentIndex + 1).coerceIn(0, mutable.size)
+        mutable.add(insertPos, track)
+        return mutable to currentIndex
+    }
+
+    fun append(queue: List<Track>, currentIndex: Int, track: Track): Pair<List<Track>, Int> {
+        if (queue.isEmpty() || currentIndex !in queue.indices) {
+            return listOf(track) to 0
+        }
+        return (queue + track) to currentIndex
+    }
+
+    fun removeAt(queue: List<Track>, currentIndex: Int, removeIndex: Int): Pair<List<Track>, Int> {
+        if (removeIndex !in queue.indices) return queue to currentIndex
+        val mutable = queue.toMutableList()
+        mutable.removeAt(removeIndex)
+        if (mutable.isEmpty()) return emptyList<Track>() to -1
+        val nextIdx = when {
+            removeIndex < currentIndex -> (currentIndex - 1).coerceIn(0, mutable.lastIndex)
+            removeIndex == currentIndex -> currentIndex.coerceIn(0, mutable.lastIndex)
+            else -> currentIndex.coerceIn(0, mutable.lastIndex)
+        }
+        return mutable to nextIdx
+    }
+}
+
+/**
  * Platform-native audio engine contract implemented by :androidApp (Media3 dual-deck)
  * and :desktopApp (JVM dual-deck PCM engine). Zero tradeoffs across platforms.
  */
@@ -205,6 +240,9 @@ interface AudioEngine {
     val state: StateFlow<PlaybackState>
 
     fun playQueue(tracks: List<Track>, startIndex: Int = 0)
+    fun enqueueNext(track: Track)
+    fun enqueueLast(track: Track)
+    fun removeQueueItem(index: Int)
     fun togglePlayPause()
     fun play()
     fun pause()

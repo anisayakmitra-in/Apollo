@@ -62,6 +62,46 @@ class DesktopDualDeckEngine(
         startTrack(tracks[safeIdx])
     }
 
+    override fun enqueueNext(track: Track) {
+        val st = _state.value
+        if (st.queue.isEmpty() || st.currentIndex !in st.queue.indices) {
+            playQueue(listOf(track), 0)
+            return
+        }
+        val (updated, idx) = com.apollo.music.core.model.QueueOps.insertNext(st.queue, st.currentIndex, track)
+        _state.update { it.copy(queue = updated, currentIndex = idx) }
+    }
+
+    override fun enqueueLast(track: Track) {
+        val st = _state.value
+        if (st.queue.isEmpty() || st.currentIndex !in st.queue.indices) {
+            playQueue(listOf(track), 0)
+            return
+        }
+        val (updated, idx) = com.apollo.music.core.model.QueueOps.append(st.queue, st.currentIndex, track)
+        _state.update { it.copy(queue = updated, currentIndex = idx) }
+    }
+
+    override fun removeQueueItem(index: Int) {
+        val st = _state.value
+        if (index !in st.queue.indices) return
+        val removingCurrent = index == st.currentIndex
+        val (updated, nextIdx) = com.apollo.music.core.model.QueueOps.removeAt(st.queue, st.currentIndex, index)
+        if (updated.isEmpty() || nextIdx < 0) {
+            playbackJob?.cancel()
+            paused = true
+            _state.update {
+                it.copy(queue = emptyList(), currentIndex = -1, currentTrack = null, isPlaying = false, positionMs = 0L, durationMs = 0L)
+            }
+        } else if (removingCurrent) {
+            val nextTrack = updated[nextIdx]
+            _state.update { it.copy(queue = updated, currentIndex = nextIdx, currentTrack = nextTrack) }
+            startTrack(nextTrack)
+        } else {
+            _state.update { it.copy(queue = updated, currentIndex = nextIdx) }
+        }
+    }
+
     private fun startTrack(track: Track) {
         playbackJob?.cancel()
         paused = false
