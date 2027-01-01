@@ -1,14 +1,24 @@
 package com.apollo.music.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -256,11 +266,18 @@ fun ApolloApp(controller: ApolloController) {
                 }
             }
 
-            // Full-Screen Immersive Now Playing Overlay
+            // Full-Screen Immersive Now Playing Overlay with spring physics
             AnimatedVisibility(
                 visible = expandedNowPlaying && playback.currentTrack != null,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it }
+                enter = slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.88f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) { it } + fadeIn(tween(180)),
+                exit = slideOutVertically(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing)
+                ) { it } + fadeOut(tween(160))
             ) {
                 NowPlayingOverlay(
                     state = playback,
@@ -294,7 +311,16 @@ private fun MainTabContent(
     isScanning: Boolean,
     bottomPadding: PaddingValues
 ) {
-    if (isSettingsOpen) {
+    AnimatedContent(
+        targetState = if (isSettingsOpen) "SETTINGS" else selectedTab.name,
+        transitionSpec = {
+            (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 28 })
+                .togetherWith(fadeOut(tween(130)))
+        },
+        label = "ApolloTabTransition"
+    ) { route ->
+        if (route == "SETTINGS") {
         val appearance by controller.appearance.collectAsState()
         val themeMode by controller.themeMode.collectAsState()
         val outputConfig by controller.outputConfig.collectAsState()
@@ -328,90 +354,90 @@ private fun MainTabContent(
             onBack = controller::closeSettings,
             bottomPadding = bottomPadding
         )
-        return
-    }
+        } else {
+            val onlineHomeTracks by controller.onlineHomeTracks.collectAsState()
+            val isLoadingOnlineHome by controller.isLoadingOnlineHome.collectAsState()
+            val onlineSearchResults by controller.onlineSearchResults.collectAsState()
+            val isSearchingOnline by controller.isSearchingOnline.collectAsState()
+            val downloadStatus by controller.downloadStatus.collectAsState()
+            val exploreTracks by controller.exploreTracks.collectAsState()
+            val activeExploreCategory by controller.activeExploreCategory.collectAsState()
+            val isLoadingExplore by controller.isLoadingExplore.collectAsState()
 
-    val onlineHomeTracks by controller.onlineHomeTracks.collectAsState()
-    val isLoadingOnlineHome by controller.isLoadingOnlineHome.collectAsState()
-    val onlineSearchResults by controller.onlineSearchResults.collectAsState()
-    val isSearchingOnline by controller.isSearchingOnline.collectAsState()
-    val downloadStatus by controller.downloadStatus.collectAsState()
-    val exploreTracks by controller.exploreTracks.collectAsState()
-    val activeExploreCategory by controller.activeExploreCategory.collectAsState()
-    val isLoadingExplore by controller.isLoadingExplore.collectAsState()
-
-    when (selectedTab) {
-        NavTab.HOME -> HomeScreen(
-            tracks = tracks,
-            onlineTracks = onlineHomeTracks,
-            isLoadingOnline = isLoadingOnlineHome,
-            pins = pins,
-            smartMixes = smartMixes,
-            currentTrackId = playback.currentTrack?.id,
-            isScanning = isScanning,
-            onPlayTrack = controller::playTrackFromList,
-            onPlayMix = controller::playPlaylist,
-            onToggleLike = controller::toggleLike,
-            onTogglePin = controller::togglePinTrack,
-            onRescan = controller::rescanLibrary,
-            onAddFolder = controller::triggerAddFolder,
-            onOpenSettings = controller::openSettings,
-            bottomPadding = bottomPadding
-        )
-        NavTab.EXPLORE -> ExploreScreen(
-            tracks = tracks,
-            onlineTracks = onlineHomeTracks,
-            exploreTracks = exploreTracks,
-            activeCategory = activeExploreCategory,
-            isLoadingCategory = isLoadingExplore,
-            currentTrackId = playback.currentTrack?.id,
-            smartMixes = smartMixes,
-            onSelectCategory = controller::loadExploreCategory,
-            onPlayTrack = controller::playTrackFromList,
-            onPlayMix = controller::playPlaylist,
-            onToggleLike = controller::toggleLike,
-            onTogglePin = controller::togglePinTrack,
-            onOpenSettings = controller::openSettings,
-            bottomPadding = bottomPadding
-        )
-        NavTab.LIBRARY -> LibraryScreen(
-            tracks = tracks,
-            currentTrackId = playback.currentTrack?.id,
-            onPlayTrack = controller::playTrackFromList,
-            onToggleLike = controller::toggleLike,
-            onTogglePin = controller::togglePinTrack,
-            bottomPadding = bottomPadding
-        )
-        NavTab.SEARCH -> SearchScreen(
-            query = searchQuery,
-            tracks = tracks,
-            onlineResults = onlineSearchResults,
-            isSearchingOnline = isSearchingOnline,
-            downloadStatus = downloadStatus,
-            currentTrackId = playback.currentTrack?.id,
-            onQueryChange = controller::updateSearchQuery,
-            onPlayTrack = controller::playTrackFromList,
-            onToggleLike = controller::toggleLike,
-            onTogglePin = controller::togglePinTrack,
-            onDownloadTrack = controller::downloadTrack,
-            bottomPadding = bottomPadding
-        )
-        NavTab.DSP -> {
-            val appearance by controller.appearance.collectAsState()
-            val outputConfig by controller.outputConfig.collectAsState()
-            val conversionStatus by controller.conversionStatus.collectAsState()
-            EqualizerScreen(
-                state = playback,
-                appearance = appearance,
-                outputConfig = outputConfig,
-                conversionStatus = conversionStatus,
-                onSelectAppearance = controller::setAppearance,
-                onUpdateOutputConfig = controller::updateOutputConfig,
-                onUpdateEq = controller::updateEqProfile,
-                onUpdateCrossfade = controller::updateCrossfade,
-                onConvertTrack = controller::convertTrackAndPlay,
-                bottomPadding = bottomPadding
-            )
+            when (selectedTab) {
+                NavTab.HOME -> HomeScreen(
+                    tracks = tracks,
+                    onlineTracks = onlineHomeTracks,
+                    isLoadingOnline = isLoadingOnlineHome,
+                    pins = pins,
+                    smartMixes = smartMixes,
+                    currentTrackId = playback.currentTrack?.id,
+                    isScanning = isScanning,
+                    onPlayTrack = controller::playTrackFromList,
+                    onPlayMix = controller::playPlaylist,
+                    onToggleLike = controller::toggleLike,
+                    onTogglePin = controller::togglePinTrack,
+                    onRescan = controller::rescanLibrary,
+                    onAddFolder = controller::triggerAddFolder,
+                    onOpenSettings = controller::openSettings,
+                    bottomPadding = bottomPadding
+                )
+                NavTab.EXPLORE -> ExploreScreen(
+                    tracks = tracks,
+                    onlineTracks = onlineHomeTracks,
+                    exploreTracks = exploreTracks,
+                    activeCategory = activeExploreCategory,
+                    isLoadingCategory = isLoadingExplore,
+                    currentTrackId = playback.currentTrack?.id,
+                    smartMixes = smartMixes,
+                    onSelectCategory = controller::loadExploreCategory,
+                    onPlayTrack = controller::playTrackFromList,
+                    onPlayMix = controller::playPlaylist,
+                    onToggleLike = controller::toggleLike,
+                    onTogglePin = controller::togglePinTrack,
+                    onOpenSettings = controller::openSettings,
+                    bottomPadding = bottomPadding
+                )
+                NavTab.LIBRARY -> LibraryScreen(
+                    tracks = tracks,
+                    currentTrackId = playback.currentTrack?.id,
+                    onPlayTrack = controller::playTrackFromList,
+                    onToggleLike = controller::toggleLike,
+                    onTogglePin = controller::togglePinTrack,
+                    bottomPadding = bottomPadding
+                )
+                NavTab.SEARCH -> SearchScreen(
+                    query = searchQuery,
+                    tracks = tracks,
+                    onlineResults = onlineSearchResults,
+                    isSearchingOnline = isSearchingOnline,
+                    downloadStatus = downloadStatus,
+                    currentTrackId = playback.currentTrack?.id,
+                    onQueryChange = controller::updateSearchQuery,
+                    onPlayTrack = controller::playTrackFromList,
+                    onToggleLike = controller::toggleLike,
+                    onTogglePin = controller::togglePinTrack,
+                    onDownloadTrack = controller::downloadTrack,
+                    bottomPadding = bottomPadding
+                )
+                NavTab.DSP -> {
+                    val appearance by controller.appearance.collectAsState()
+                    val outputConfig by controller.outputConfig.collectAsState()
+                    val conversionStatus by controller.conversionStatus.collectAsState()
+                    EqualizerScreen(
+                        state = playback,
+                        appearance = appearance,
+                        outputConfig = outputConfig,
+                        conversionStatus = conversionStatus,
+                        onSelectAppearance = controller::setAppearance,
+                        onUpdateOutputConfig = controller::updateOutputConfig,
+                        onUpdateEq = controller::updateEqProfile,
+                        onUpdateCrossfade = controller::updateCrossfade,
+                        onConvertTrack = controller::convertTrackAndPlay,
+                        bottomPadding = bottomPadding
+                    )
+                }
+            }
         }
     }
 }
@@ -494,8 +520,7 @@ private fun DesktopSidebar(
 }
 
 /**
- * morphing Liquid Glass nav bar:
- * Active tab expands into a translucent pill showing Icon + Label; inactive tabs stay clean icons.
+ * Morphing nav bar with spring pill expansion & smooth label reveal.
  */
 @Composable
 private fun MobileGlassBottomBar(
@@ -519,6 +544,12 @@ private fun MobileGlassBottomBar(
             val selected = !isSettingsOpen && tab == selectedTab
             Row(
                 modifier = Modifier
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = 0.82f,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    )
                     .clip(RoundedCornerShape(20.dp))
                     .background(if (selected) tokens.accent.copy(alpha = 0.22f) else Color.Transparent)
                     .clickable { onSelectTab(tab) }
@@ -532,7 +563,11 @@ private fun MobileGlassBottomBar(
                     tint = if (selected) tokens.accent else tokens.textSecondary,
                     modifier = Modifier.size(19.dp)
                 )
-                if (selected) {
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = fadeIn(tween(180)) + expandHorizontally(spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium)),
+                    exit = fadeOut(tween(120)) + shrinkHorizontally(tween(140))
+                ) {
                     Text(
                         text = tab.label,
                         fontSize = 10.sp,

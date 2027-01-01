@@ -83,25 +83,29 @@ class AndroidDualDeckEngine(
             }
         }
 
-        // Playhead & crossfade monitor loop
+        // Playhead & crossfade monitor loop (only emits state when values actually change -> 120fps UI!)
         scope.launch {
             while (isActive) {
                 val player = activePlayer
                 val pos = player.currentPosition.coerceAtLeast(0L)
                 val dur = player.duration.takeIf { it > 0 } ?: _state.value.currentTrack?.durationMs ?: 0L
                 val playing = player.isPlaying
+                val bypass = processorA.isBitExactBypass
+                val cur = _state.value
 
-                _state.update {
-                    it.copy(
-                        isPlaying = playing,
-                        positionMs = pos,
-                        durationMs = dur,
-                        isBitExactBypass = processorA.isBitExactBypass
-                    )
+                if (cur.isPlaying != playing || cur.positionMs != pos || cur.durationMs != dur || cur.isBitExactBypass != bypass) {
+                    _state.update {
+                        it.copy(
+                            isPlaying = playing,
+                            positionMs = pos,
+                            durationMs = dur,
+                            isBitExactBypass = bypass
+                        )
+                    }
                 }
 
                 maybeTriggerCrossfade(pos, dur, playing)
-                delay(200L)
+                delay(if (playing) 200L else 400L)
             }
         }
     }
@@ -137,33 +141,43 @@ class AndroidDualDeckEngine(
                     advanceAfterTrackEnd()
                 }
             }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if (player === activePlayer) {
+                    _state.update { it.copy(isPlaying = false) }
+                }
+            }
         })
     }
 
     override fun playQueue(tracks: List<Track>, startIndex: Int) {
         if (tracks.isEmpty()) return
-        val safeIdx = startIndex.coerceIn(0, tracks.lastIndex)
-        cancelCrossfade()
-        _state.update {
-            it.copy(queue = tracks, currentIndex = safeIdx, currentTrack = tracks[safeIdx])
+        scope.launch {
+            val safeIdx = startIndex.coerceIn(0, tracks.lastIndex)
+            cancelCrossfade()
+            _state.update {
+                it.copy(queue = tracks, currentIndex = safeIdx, currentTrack = tracks[safeIdx])
+            }
+            loadAndPlayOnActive(tracks[safeIdx])
         }
-        loadAndPlayOnActive(tracks[safeIdx])
     }
 
     private fun loadAndPlayOnActive(track: Track) {
-        val profile = _state.value.activeEqProfile
-        processorA.updateProfile(profile, track.replayGainDb)
-        processorB.updateProfile(profile, track.replayGainDb)
+        runCatching {
+            val profile = _state.value.activeEqProfile
+            processorA.updateProfile(profile, track.replayGainDb)
+            processorB.updateProfile(profile, track.replayGainDb)
 
-        val player = activePlayer
-        player.stop()
-        player.clearMediaItems()
-        player.setMediaItem(track.toMediaItem())
-        player.volume = _state.value.volume
-        player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)
-        player.prepare()
-        player.play()
-        onTrackStarted(track)
+            val player = activePlayer
+            player.stop()
+            player.clearMediaItems()
+            player.setMediaItem(track.toMediaItem())
+            player.volume = _state.value.volume
+            player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)
+            player.prepare()
+            player.play()
+            onTrackStarted(track)
+        }
     }
 
     private fun maybeTriggerCrossfade(posMs: Long, durMs: Long, isPlaying: Boolean) {
@@ -259,42 +273,48 @@ class AndroidDualDeckEngine(
     }
 
     override fun togglePlayPause() {
-        if (activePlayer.isPlaying) pause() else play()
+        scope.launch {
+            if (activePlayer.isPlaying) activePlayer.pause() else activePlayer.play()
+        }
     }
 
     override fun play() {
-        activePlayer.play()
+        scope.launch { activePlayer.play() }
     }
 
     override fun pause() {
-        activePlayer.pause()
+        scope.launch { activePlayer.pause() }
     }
 
     override fun skipNext() {
-        val st = _state.value
-        val nextIdx = nextIndexFor(st) ?: return
-        cancelCrossfade()
-        val track = st.queue[nextIdx]
-        _state.update { it.copy(currentIndex = nextIdx, currentTrack = track) }
-        loadAndPlayOnActive(track)
+        scope.launch {
+            val st = _state.value
+            val nextIdx = nextIndexFor(st) ?: return@launch
+            cancelCrossfade()
+            val track = st.queue[nextIdx]
+            _state.update { it.copy(currentIndex = nextIdx, currentTrack = track) }
+            loadAndPlayOnActive(track)
+        }
     }
 
     override fun skipPrevious() {
-        val st = _state.value
-        if (activePlayer.currentPosition > 3000L) {
-            activePlayer.seekTo(0L)
-            return
+        scope.launch {
+            val st = _state.value
+            if (activePlayer.currentPosition > 3000L) {
+                activePlayer.seekTo(0L)
+                return@launch
+            }
+            if (st.queue.isEmpty()) return@launch
+            val prevIdx = if (st.currentIndex > 0) st.currentIndex - 1 else st.queue.lastIndex
+            cancelCrossfade()
+            val track = st.queue[prevIdx]
+            _state.update { it.copy(currentIndex = prevIdx, currentTrack = track) }
+            loadAndPlayOnActive(track)
         }
-        if (st.queue.isEmpty()) return
-        val prevIdx = if (st.currentIndex > 0) st.currentIndex - 1 else st.queue.lastIndex
-        cancelCrossfade()
-        val track = st.queue[prevIdx]
-        _state.update { it.copy(currentIndex = prevIdx, currentTrack = track) }
-        loadAndPlayOnActive(track)
     }
 
     override fun seekTo(positionMs: Long) {
-        activePlayer.seekTo(positionMs.coerceAtLeast(0L))
+        scope.launch { activePlayer.seekTo(positionMs.coerceAtLeast(0L)) }
     }
 
     override fun moveQueueItem(fromIndex: Int, toIndex: Int) {
@@ -325,13 +345,13 @@ class AndroidDualDeckEngine(
 
     override fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2.0f)
-        activePlayer.playbackParameters = PlaybackParameters(clamped)
+        scope.launch { activePlayer.playbackParameters = PlaybackParameters(clamped) }
         _state.update { it.copy(playbackSpeed = clamped) }
     }
 
     override fun setVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
-        if (!isCrossfading) activePlayer.volume = clamped
+        scope.launch { if (!isCrossfading) activePlayer.volume = clamped }
         _state.update { it.copy(volume = clamped) }
     }
 
@@ -370,12 +390,14 @@ class AndroidDualDeckEngine(
     }
 
     override fun release() {
-        cancelCrossfade()
-        sleepTimerJob?.cancel()
-        deviceRouter.release()
-        deckA.release()
-        deckB.release()
-        scope.cancel()
+        scope.launch {
+            cancelCrossfade()
+            sleepTimerJob?.cancel()
+            deviceRouter.release()
+            deckA.release()
+            deckB.release()
+            scope.cancel()
+        }
     }
 
     private fun Track.toMediaItem(): MediaItem =

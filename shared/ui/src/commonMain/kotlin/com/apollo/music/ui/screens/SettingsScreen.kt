@@ -503,8 +503,8 @@ fun SettingsScreen(
                     )
                     SettingsActionRow(
                         title = "About Apollo",
-                        subtitle = "v0.0.10 · Apache License 2.0 · Android · Wear OS · Windows · Linux",
-                        badge = "v0.0.10",
+                        subtitle = "v0.0.11 · Apache License 2.0 · Android · Wear OS · Windows · Linux",
+                        badge = "v0.0.11",
                         onClick = {}
                     )
                 }
