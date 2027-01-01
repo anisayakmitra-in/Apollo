@@ -70,7 +70,7 @@ fun LibraryScreen(
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = ApolloColors.TextPrimary
         )
-        // BitChord-inspired metallic Apollo Listener Experience card
+        // metallic Apollo Listener Experience card
         val totalPlays = remember(tracks) { tracks.sumOf { it.playCount } }
         val totalMinutes = remember(tracks) { (tracks.sumOf { it.durationMs * it.playCount.coerceAtLeast(1) } / 60_000L).coerceAtLeast(1L) }
         Box(

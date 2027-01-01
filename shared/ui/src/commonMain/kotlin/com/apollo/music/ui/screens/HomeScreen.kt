@@ -106,7 +106,7 @@ fun HomeScreen(
             }
         }
 
-        // Spotify-style 2-column Quick Resume Grid
+        // 2-column Quick Resume Grid
         if (tracks.isNotEmpty()) {
             item {
                 val quickTracks = tracks.take(4)
@@ -146,7 +146,7 @@ fun HomeScreen(
             }
         }
 
-        // Apple Music-style Pins Shelf
+        // Pins Shelf
         if (pins.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

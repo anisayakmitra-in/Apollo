@@ -90,6 +90,9 @@ fun ApolloApp(controller: ApolloController) {
     val smartMixes by controller.smartMixes.collectAsState()
     val savedSources by controller.savedSources.collectAsState()
     val toleranceSec by controller.trackLengthToleranceSec.collectAsState()
+    val appearance by controller.appearance.collectAsState()
+    val outputConfig by controller.outputConfig.collectAsState()
+    val conversionStatus by controller.conversionStatus.collectAsState()
     val selectedTab by controller.selectedTab.collectAsState()
     val expandedNowPlaying by controller.isNowPlayingExpanded.collectAsState()
     val inspectorTab by controller.inspectorTab.collectAsState()
@@ -97,11 +100,12 @@ fun ApolloApp(controller: ApolloController) {
     val lyrics by controller.currentLyrics.collectAsState()
     val isScanning by controller.isScanning.collectAsState()
 
-    ApolloTheme {
+    ApolloTheme(appearance = appearance) {
+        val tokens = com.apollo.music.ui.theme.LocalApolloTokens.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ApolloColors.Obsidian)
+                .background(tokens.background)
         ) {
             val isDesktopLayout = maxWidth >= 760.dp
 
@@ -310,12 +314,23 @@ private fun MainTabContent(
             onRescan = controller::rescanLibrary,
             bottomPadding = bottomPadding
         )
-        NavTab.DSP -> EqualizerScreen(
-            state = playback,
-            onUpdateEq = controller::updateEqProfile,
-            onUpdateCrossfade = controller::updateCrossfade,
-            bottomPadding = bottomPadding
-        )
+        NavTab.DSP -> {
+            val appearance by controller.appearance.collectAsState()
+            val outputConfig by controller.outputConfig.collectAsState()
+            val conversionStatus by controller.conversionStatus.collectAsState()
+            EqualizerScreen(
+                state = playback,
+                appearance = appearance,
+                outputConfig = outputConfig,
+                conversionStatus = conversionStatus,
+                onSelectAppearance = controller::setAppearance,
+                onUpdateOutputConfig = controller::updateOutputConfig,
+                onUpdateEq = controller::updateEqProfile,
+                onUpdateCrossfade = controller::updateCrossfade,
+                onConvertTrack = controller::convertTrackAndPlay,
+                bottomPadding = bottomPadding
+            )
+        }
     }
 }
 
@@ -367,7 +382,7 @@ private fun DesktopSidebar(selectedTab: NavTab, onSelectTab: (NavTab) -> Unit) {
 }
 
 /**
- * Obsidian-inspired morphing Liquid Glass nav bar:
+ * morphing Liquid Glass nav bar:
  * Active tab expands into a translucent pill showing Icon + Label; inactive tabs stay clean icons.
  */
 @Composable
@@ -418,7 +433,7 @@ private fun MobileGlassBottomBar(
 }
 
 /**
- * Obsidian-inspired floating circular spinning artwork orb with live circular progress ring.
+ * floating circular spinning artwork orb with live circular progress ring.
  */
 @Composable
 private fun FloatingArtworkProgressOrb(

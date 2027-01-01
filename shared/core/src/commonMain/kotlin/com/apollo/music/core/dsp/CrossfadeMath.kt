@@ -5,7 +5,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Equal-power crossfade and Poweramp-style micro-fade curves.
+ * Equal-power crossfade and micro-fade curves.
  */
 object CrossfadeMath {
     data class GainPair(val outgoing: Float, val incoming: Float)

@@ -9,7 +9,7 @@ data class TrackMatchConfig(
 )
 
 /**
- * BitChord-inspired ordered Source Resolver & Lossless Upgrade Matcher.
+ * ordered Source Resolver & Lossless Upgrade Matcher.
  * Evaluates candidate streams in user-defined source priority order and enforces
  * [TrackMatchConfig.lengthToleranceMs] so mismatched covers/remixes are rejected.
  */

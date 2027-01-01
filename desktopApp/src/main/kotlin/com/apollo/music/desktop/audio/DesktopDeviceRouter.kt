@@ -7,7 +7,7 @@ import javax.sound.sampled.SourceDataLine
 
 /**
  * Detects available Windows / Linux audio output mixers so Apollo can save
- * Poweramp-style per-device EQ profiles on desktop too.
+ * per-device EQ profiles on desktop too.
  */
 object DesktopDeviceRouter {
     fun listOutputDevices(): List<OutputDeviceInfo> {

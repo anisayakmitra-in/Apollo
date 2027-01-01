@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Poweramp-style per-device output detector.
+ * per-device output detector.
  * Automatically tracks speaker, wired headset, Bluetooth A2DP/LE, and USB DAC connections.
  */
 class AndroidOutputDeviceRouter(context: Context) {

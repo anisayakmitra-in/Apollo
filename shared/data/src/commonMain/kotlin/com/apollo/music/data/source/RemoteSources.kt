@@ -280,7 +280,7 @@ data class RemoteAddonTrack(
 )
 
 /**
- * Pluggable HTTP JSON Addon source (Obsidian/BitChord style) accepting a JSON array of [RemoteAddonTrack].
+ * Pluggable HTTP JSON Addon source  accepting a JSON array of [RemoteAddonTrack].
  */
 class HttpStreamAddonSource(
     private val config: SavedSourceConfig,

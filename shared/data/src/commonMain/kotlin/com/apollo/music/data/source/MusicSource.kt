@@ -3,7 +3,7 @@ package com.apollo.music.data.source
 import com.apollo.music.core.model.Track
 
 /**
- * Symfonium-inspired unified source contract.
+ * unified source contract.
  * Local device files implement this on Day 1; Jellyfin, SMB, WebDAV, or streaming plugins
  * can be registered in [MusicSourceRegistry] without modifying any UI or playback code.
  */

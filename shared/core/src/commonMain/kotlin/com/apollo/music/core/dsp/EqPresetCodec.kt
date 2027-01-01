@@ -59,7 +59,7 @@ private data class PowerampPresetDto(
 /**
  * Universal EQ sharing & import/export codec supporting:
  * 1. Compact Apollo Share Codes (`apollo://eq/<base64url>`) for 1-tap community sharing
- * 2. Poweramp Equalizer native JSON format (`[{ name, preamp, parametric, bands }]`)
+ * 2. Parametric EQ native JSON format (`[{ name, preamp, parametric, bands }]`)
  * 3. AutoEQ / Squiglink / Crinacle Parametric EQ text (`Preamp: ...`, `Filter 1: ON PK Fc ...`)
  */
 object EqPresetCodec {
@@ -117,7 +117,7 @@ object EqPresetCodec {
         list.map { dto ->
             ShareableEqPreset(
                 name = dto.name,
-                author = "Poweramp Import",
+                author = "Parametric Import",
                 parametric = dto.parametric,
                 preampDb = dto.preamp,
                 bands = dto.bands.map { b ->

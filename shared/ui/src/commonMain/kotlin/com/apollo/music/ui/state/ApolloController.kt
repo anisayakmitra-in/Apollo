@@ -37,7 +37,7 @@ enum class InspectorTab {
 
 /**
  * Shared reactive controller connecting AudioEngine, LibraryRepository, and LyricsRepository.
- * Automatically swaps Poweramp-style per-device EQ profiles whenever the active audio device changes.
+ * Automatically swaps per-device EQ profiles whenever the active audio device changes.
  */
 class ApolloController(
     val engine: AudioEngine,
@@ -64,6 +64,15 @@ class ApolloController(
     private val _trackLengthToleranceSec = MutableStateFlow(5)
     val trackLengthToleranceSec: StateFlow<Int> = _trackLengthToleranceSec.asStateFlow()
 
+    private val _appearance = MutableStateFlow(com.apollo.music.core.model.ApolloAppearance.OBSIDIAN_GLASS)
+    val appearance: StateFlow<com.apollo.music.core.model.ApolloAppearance> = _appearance.asStateFlow()
+
+    private val _outputConfig = MutableStateFlow(com.apollo.music.core.model.AudioOutputConfig())
+    val outputConfig: StateFlow<com.apollo.music.core.model.AudioOutputConfig> = _outputConfig.asStateFlow()
+
+    private val _conversionStatus = MutableStateFlow<String?>(null)
+    val conversionStatus: StateFlow<String?> = _conversionStatus.asStateFlow()
+
     private val _selectedTab = MutableStateFlow(NavTab.HOME)
     val selectedTab: StateFlow<NavTab> = _selectedTab.asStateFlow()
 
@@ -83,7 +92,7 @@ class ApolloController(
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
     init {
-        // Auto-load saved EQ profile whenever output device changes (Poweramp-style)
+        // Auto-load saved EQ profile whenever output device changes
         scope.launch {
             playbackState
                 .distinctUntilChangedBy { it.activeDevice.key }
@@ -119,6 +128,41 @@ class ApolloController(
 
     fun selectTab(tab: NavTab) {
         _selectedTab.value = tab
+    }
+
+    fun setAppearance(newAppearance: com.apollo.music.core.model.ApolloAppearance) {
+        _appearance.value = newAppearance
+    }
+
+    fun updateOutputConfig(config: com.apollo.music.core.model.AudioOutputConfig) {
+        _outputConfig.value = config
+    }
+
+    fun convertTrackAndPlay(
+        track: Track,
+        format: com.apollo.music.data.converter.ConversionFormat,
+        quality: com.apollo.music.data.converter.ConversionQuality
+    ) {
+        scope.launch {
+            _conversionStatus.value = "Converting \"${track.title}\" to ${format.label} (${quality.label})..."
+            val file = com.apollo.music.data.converter.AudioConverter.resolveLocalFile(track.uri)
+            if (file == null) {
+                _conversionStatus.value = "Select a local audio file on disk to convert."
+                return@launch
+            }
+            val outDir = java.io.File(file.parentFile, "Apollo_Converted")
+            when (val res = com.apollo.music.data.converter.AudioConverter.convert(
+                com.apollo.music.data.converter.ConversionRequest(file, outDir, format, quality)
+            )) {
+                is com.apollo.music.data.converter.ConversionResult.Success -> {
+                    _conversionStatus.value = "Converted & ready: ${res.outputFile.name}"
+                    engine.playQueue(listOf(res.playableTrack), 0)
+                }
+                is com.apollo.music.data.converter.ConversionResult.Failure -> {
+                    _conversionStatus.value = res.reason
+                }
+            }
+        }
     }
 
     fun setNowPlayingExpanded(expanded: Boolean) {

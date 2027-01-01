@@ -55,7 +55,7 @@ import com.apollo.music.ui.theme.ApolloColors
 import com.apollo.music.ui.theme.formatDuration
 
 /**
- * Mobile Liquid-Glass mini-player with Spotify-style horizontal swipe-to-skip
+ * Mobile Liquid-Glass mini-player with horizontal swipe-to-skip
  * and tap-to-expand into the full Now Playing sheet.
  */
 @Composable

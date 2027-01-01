@@ -89,27 +89,72 @@ data class OutputDeviceInfo(
 )
 
 @Serializable
+enum class PreferredCodec(val label: String, val detail: String) {
+    AUTO("Auto (Best Available)", "Selects highest-fidelity stream automatically"),
+    FLAC("FLAC (Lossless)", "Free Lossless Audio Codec · up to 24-bit/192 kHz"),
+    ALAC("ALAC (Lossless)", "Apple Lossless Audio Codec · 16/24-bit"),
+    WAV("WAV / Linear PCM", "Uncompressed studio PCM stream"),
+    OPUS("Opus (Transparent)", "Low-latency high-efficiency perceptual codec"),
+    AAC("AAC-LC / HE-AAC", "Advanced Audio Coding · 256–320 kbps"),
+    MP3("MP3 (MPEG-1 Layer III)", "Universal compatibility · up to 320 kbps"),
+    LDAC_HIRES("Bluetooth Hi-Res (LDAC)", "Prefer 96 kHz / 24-bit transport when paired")
+}
+
+@Serializable
+enum class TargetSampleRate(val label: String, val hz: Int) {
+    NATIVE("Native (Auto)", 0),
+    HZ_44100("44.1 kHz (CD)", 44100),
+    HZ_48000("48.0 kHz (Studio)", 48000),
+    HZ_96000("96.0 kHz (Hi-Res)", 96000),
+    HZ_192000("192.0 kHz (Master)", 192000)
+}
+
+@Serializable
+enum class AudioPipelineMode(val label: String) {
+    BIT_EXACT("Bit-Exact Passthrough"),
+    FLOAT32_DSP("Float32 Precision DSP"),
+    PCM_24BIT("24-bit Packed PCM"),
+    PCM_16BIT("16-bit Standard PCM")
+}
+
+@Serializable
+data class AudioOutputConfig(
+    val preferredCodec: PreferredCodec = PreferredCodec.AUTO,
+    val targetSampleRate: TargetSampleRate = TargetSampleRate.NATIVE,
+    val pipelineMode: AudioPipelineMode = AudioPipelineMode.FLOAT32_DSP
+)
+
+@Serializable
+enum class ApolloAppearance(val label: String, val subtitle: String) {
+    OBSIDIAN_GLASS("Obsidian Glass", "Pure OLED dark surfaces with translucent frosted glass chrome"),
+    DOT_MATRIX("Dot Matrix", "High-contrast monochrome grid with crimson accents and geometric precision"),
+    MATERIAL_DYNAMIC("Material Dynamic", "Soft tonal surfaces with adaptive expressive pills and rounded cards")
+}
+
+@Serializable
 data class EqProfile(
     val deviceKey: String = "default",
     val deviceName: String = "Default Output",
     val deviceType: OutputDeviceType = OutputDeviceType.SPEAKER,
     val enabled: Boolean = false,
     val preampDb: Float = 0f,
-    val bandGainsDb: List<Float> = List(10) { 0f },
+    val bandGainsDb: List<Float> = List(15) { 0f },
     val replayGainEnabled: Boolean = false,
-    val limiterEnabled: Boolean = true
+    val limiterEnabled: Boolean = true,
+    val stereoWidthPct: Float = 100f, // 0% mono .. 100% neutral/bypass .. 200% wide
+    val balance: Float = 0f           // -1.0 left .. 0.0 center .. +1.0 right
 ) {
     companion object {
         val BAND_FREQUENCIES_HZ = floatArrayOf(
-            31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f
+            25f, 40f, 63f, 100f, 160f, 250f, 400f, 630f, 1000f, 1600f, 2500f, 4000f, 6300f, 10000f, 16000f
         )
 
         val PRESETS: Map<String, List<Float>> = mapOf(
-            "Flat" to listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
-            "Apollo Warmth" to listOf(3.5f, 2.5f, 1.5f, 0.5f, 0f, 0.5f, 1.5f, 2.0f, 1.5f, 1.0f),
-            "Deep Bass" to listOf(6.0f, 5.0f, 3.5f, 1.5f, 0f, 0f, 0.5f, 1.0f, 1.5f, 1.0f),
-            "Vocal Clarity" to listOf(-1.5f, -1.0f, 0f, 1.5f, 3.0f, 3.5f, 2.5f, 1.5f, 0.5f, 0f),
-            "Studio Reference" to listOf(1.0f, 0.5f, 0f, 0f, 0f, 0f, 0.5f, 1.0f, 1.0f, 0.5f)
+            "Flat" to List(15) { 0f },
+            "Apollo Warmth" to listOf(3.5f, 3.0f, 2.5f, 1.5f, 1.0f, 0.5f, 0f, 0f, 0.5f, 1.0f, 1.5f, 2.0f, 1.5f, 1.2f, 0.8f),
+            "Sub-Bass" to listOf(6.5f, 6.0f, 5.0f, 3.5f, 2.0f, 0.5f, 0f, 0f, 0f, 0.5f, 0.8f, 1.0f, 1.2f, 1.0f, 0.5f),
+            "Vocal Focus" to listOf(-2.0f, -1.5f, -1.0f, -0.5f, 0f, 1.0f, 2.0f, 3.0f, 3.5f, 3.0f, 2.0f, 1.2f, 0.5f, 0f, 0f),
+            "Studio Reference" to listOf(1.0f, 0.8f, 0.5f, 0.2f, 0f, 0f, 0f, 0f, 0f, 0.2f, 0.5f, 0.8f, 1.0f, 0.8f, 0.5f)
         )
     }
 }
@@ -138,6 +183,7 @@ data class PlaybackState(
     val playbackSpeed: Float = 1.0f,
     val volume: Float = 1.0f,
     val crossfadeConfig: CrossfadeConfig = CrossfadeConfig(),
+    val outputConfig: AudioOutputConfig = AudioOutputConfig(),
     val activeDevice: OutputDeviceInfo = OutputDeviceInfo("default", "System Output", OutputDeviceType.SPEAKER),
     val activeEqProfile: EqProfile = EqProfile(),
     val isBitExactBypass: Boolean = true,

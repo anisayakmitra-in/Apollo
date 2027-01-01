@@ -4,7 +4,7 @@ import com.apollo.music.core.model.Playlist
 import com.apollo.music.core.model.Track
 
 /**
- * Symfonium-inspired rule-based Smart Mixes computed dynamically from library metadata.
+ * rule-based Smart Mixes computed dynamically from library metadata.
  */
 object SmartMixEngine {
     const val MIX_RECENTLY_ADDED = "mix:recently_added"

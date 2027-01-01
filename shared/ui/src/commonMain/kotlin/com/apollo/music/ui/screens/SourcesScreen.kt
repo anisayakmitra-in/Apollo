@@ -55,7 +55,7 @@ import com.apollo.music.ui.theme.ApolloColors
 import kotlin.math.roundToInt
 
 /**
- * BitChord-inspired Sources screen:
+ * Sources screen:
  * - Numbered priority waterfall (tried in order; lossless replaces lossy)
  * - Quick add for HTTP Addons, WebDAV, SMB2/3 NAS, Subsonic, and opt-in JioSaavn
  * - Track length tolerance slider (1s-15s, default 5s)

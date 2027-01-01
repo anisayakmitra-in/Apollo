@@ -310,12 +310,45 @@ class PeakLimiterProcessor(
 }
 
 /**
- * Canonical Float32 DSP chain shared across Android (PrecisionAudioProcessor) and Desktop (JVM PCM Engine).
- * Guarantees true bit-exact bypass when EQ, ReplayGain, and Balance are inactive.
+ * Mid/Side stereo width processor (0% = mono, 100% = neutral/bit-exact bypass, 200% = expanded stage).
+ */
+class StereoWidthProcessor : DspProcessor {
+    var widthPct: Float = 100f
+
+    override val isActive: Boolean
+        get() = abs(widthPct - 100f) > 0.5f
+
+    override fun configure(sampleRateHz: Int, channelCount: Int) = Unit
+
+    override fun process(block: AudioBlock) {
+        if (!isActive || block.channelCount < 2) return
+        val sideScale = (widthPct.coerceIn(0f, 200f) / 100f)
+        val samples = block.samples
+        val channels = block.channelCount
+        val frames = block.frameCount
+        var idx = 0
+        for (f in 0 until frames) {
+            val l = samples[idx]
+            val r = samples[idx + 1]
+            val mid = 0.5f * (l + r)
+            val side = 0.5f * (l - r) * sideScale
+            samples[idx] = mid + side
+            samples[idx + 1] = mid - side
+            idx += channels
+        }
+    }
+
+    override fun reset() = Unit
+}
+
+/**
+ * Canonical Float32 DSP chain shared across Android and Desktop playback engines.
+ * Guarantees true bit-exact bypass when EQ, ReplayGain, Stereo Width, and Balance are neutral.
  */
 class DspChain {
     val replayGain = ReplayGainProcessor()
     val eq = ParametricEqProcessor()
+    val stereoWidth = StereoWidthProcessor()
     val balance = BalanceProcessor()
     val limiter = PeakLimiterProcessor()
 
@@ -324,17 +357,19 @@ class DspChain {
      * byte-identically to the output device.
      */
     val isBitExactBypass: Boolean
-        get() = !replayGain.isActive && !eq.isActive && !balance.isActive
+        get() = !replayGain.isActive && !eq.isActive && !stereoWidth.isActive && !balance.isActive
 
     fun applyProfile(profile: EqProfile, trackReplayGainDb: Float? = null) {
         replayGain.enabled = profile.replayGainEnabled
         replayGain.trackGainDb = trackReplayGainDb ?: 0f
         eq.enabled = profile.enabled
         eq.setGains(profile.preampDb, profile.bandGainsDb)
+        stereoWidth.widthPct = profile.stereoWidthPct
+        balance.balance = profile.balance
         limiter.enabled = profile.limiterEnabled
     }
 
-    /** Applies an imported Poweramp JSON or AutoEQ Parametric preset at exact frequencies & Q. */
+    /** Applies an imported parametric JSON or AutoEQ preset at exact frequencies & Q. */
     fun applyShareablePreset(preset: ShareableEqPreset, enabled: Boolean = true) {
         eq.enabled = enabled
         eq.setParametricBands(preset.preampDb, preset.bands)
@@ -345,6 +380,7 @@ class DspChain {
     fun configure(sampleRateHz: Int, channelCount: Int) {
         replayGain.configure(sampleRateHz, channelCount)
         eq.configure(sampleRateHz, channelCount)
+        stereoWidth.configure(sampleRateHz, channelCount)
         balance.configure(sampleRateHz, channelCount)
         limiter.configure(sampleRateHz, channelCount)
     }
@@ -353,6 +389,7 @@ class DspChain {
         if (isBitExactBypass) return
         replayGain.process(block)
         eq.process(block)
+        stereoWidth.process(block)
         balance.process(block)
         limiter.process(block)
     }
@@ -360,6 +397,7 @@ class DspChain {
     fun reset() {
         replayGain.reset()
         eq.reset()
+        stereoWidth.reset()
         balance.reset()
         limiter.reset()
     }

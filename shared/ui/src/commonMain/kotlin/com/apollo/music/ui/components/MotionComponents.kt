@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.apollo.music.ui.theme.ApolloColors
 
 /**
- * Tactile spring-physics press animation (Apple Music / BitChord feel).
+ * Tactile spring-physics press animation (Apollo feel).
  */
 fun Modifier.springClickable(
     enabled: Boolean = true,
@@ -119,7 +119,7 @@ fun AudioWaveformBars(
 }
 
 /**
- * Apple Music / BitChord sleek pill scrubber that expands slightly while dragging.
+ * Apollo sleek pill scrubber that expands slightly while dragging.
  */
 @Composable
 fun SleekPillScrubber(
@@ -178,7 +178,7 @@ fun SleekPillScrubber(
 }
 
 /**
- * Poweramp / FabFilter Pro-Q inspired smooth Bezier 10-band EQ frequency response curve.
+ * Apollo inspired smooth Bezier 10-band EQ frequency response curve.
  */
 @Composable
 fun EqResponseCurveCanvas(

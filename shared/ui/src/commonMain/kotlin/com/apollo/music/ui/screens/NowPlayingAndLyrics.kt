@@ -180,7 +180,7 @@ fun NowPlayingOverlay(
 
             Spacer(Modifier.height(14.dp))
 
-            // Track title + artist + BitChord-style inline live lyric line
+            // Track title + artist + inline live lyric line
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = track.title,
@@ -214,7 +214,7 @@ fun NowPlayingOverlay(
                 }
             }
 
-            // Sleek Pill Scrubber (Apple Music / BitChord feel)
+            // Sleek Pill Scrubber (Apollo feel)
             Spacer(Modifier.height(10.dp))
             com.apollo.music.ui.components.SleekPillScrubber(
                 progress = progress,
@@ -282,7 +282,7 @@ fun NowPlayingOverlay(
 }
 
 /**
- * Apple Music-inspired synced lyrics renderer with depth-of-field blur on inactive lines,
+ * synced lyrics renderer with depth-of-field blur on inactive lines,
  * spring active-line scaling, word-by-word solar highlight, and tap-to-seek.
  */
 @Composable

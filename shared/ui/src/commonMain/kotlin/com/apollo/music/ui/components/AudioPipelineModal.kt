@@ -37,7 +37,7 @@ import com.apollo.music.core.model.PlaybackState
 import com.apollo.music.ui.theme.ApolloColors
 
 /**
- * BitChord-inspired Live Audio Pipeline modal showing the real signal path from
+ * Live Audio Pipeline modal showing the real signal path from
  * Track -> Decoder -> Float32 DSP / Bit-Exact Bypass -> Output Device with a
  * glowing animated signal pulse travelling down the rail.
  */

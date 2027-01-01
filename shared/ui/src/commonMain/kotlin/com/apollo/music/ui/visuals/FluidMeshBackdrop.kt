@@ -34,7 +34,7 @@ private object PaletteMemoryCache {
 }
 
 /**
- * Fluid ambient mesh gradient backdrop inspired by Apple Music & Obsidian-Music.
+ * Fluid ambient mesh gradient backdrop inspired by Apollo.
  * Extracts real colors from [artworkUri] (with LRU cache) and smoothly crossfades
  * across Android, Windows, and Linux.
  */

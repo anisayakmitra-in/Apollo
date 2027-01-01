@@ -147,7 +147,7 @@ data class DeviceEqProfileEntity(
 ) {
     fun toModel(): EqProfile {
         val gains = bandGainsCsv.split(",").mapNotNull { it.trim().toFloatOrNull() }
-        val normalized = if (gains.size == 10) gains else List(10) { gains.getOrElse(it) { 0f } }
+        val normalized = if (gains.size == 15) gains else List(15) { gains.getOrElse(it) { 0f } }
         return EqProfile(
             deviceKey = deviceKey,
             deviceName = deviceName,

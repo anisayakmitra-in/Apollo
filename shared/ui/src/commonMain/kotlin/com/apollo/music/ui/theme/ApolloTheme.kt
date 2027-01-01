@@ -3,7 +3,13 @@ package com.apollo.music.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.apollo.music.core.model.ApolloAppearance
 import kotlin.math.abs
 
 object ApolloColors {
@@ -19,38 +25,100 @@ object ApolloColors {
     val LosslessMint = Color(0xFF34D399)
 }
 
-private val ApolloDarkScheme = darkColorScheme(
-    primary = ApolloColors.SolarGold,
-    onPrimary = Color(0xFF120C02),
-    secondary = ApolloColors.SolarEmber,
-    onSecondary = Color.White,
-    background = ApolloColors.Obsidian,
-    onBackground = ApolloColors.TextPrimary,
-    surface = ApolloColors.SurfaceDark,
-    onSurface = ApolloColors.TextPrimary,
-    surfaceVariant = ApolloColors.SurfaceElevated,
-    onSurfaceVariant = ApolloColors.TextSecondary,
-    outline = ApolloColors.GlassBorder
+@Immutable
+data class ApolloDesignTokens(
+    val appearance: ApolloAppearance,
+    val background: Color,
+    val surface: Color,
+    val surfaceElevated: Color,
+    val chromeTint: Color,
+    val border: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val cardRadius: Dp,
+    val pillRadius: Dp
 )
 
-@Composable
-fun ApolloTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = ApolloDarkScheme,
-        content = content
+val LocalApolloTokens = staticCompositionLocalOf {
+    tokensFor(ApolloAppearance.OBSIDIAN_GLASS)
+}
+
+fun tokensFor(appearance: ApolloAppearance): ApolloDesignTokens = when (appearance) {
+    ApolloAppearance.OBSIDIAN_GLASS -> ApolloDesignTokens(
+        appearance = appearance,
+        background = Color(0xFF000000),
+        surface = Color(0xFF0E0E13),
+        surfaceElevated = Color(0xFF17171F),
+        chromeTint = Color(0xC216161F),
+        border = Color(0x26FFFFFF),
+        accent = Color(0xFFF5A623),
+        onAccent = Color(0xFF100A02),
+        cardRadius = 18.dp,
+        pillRadius = 30.dp
+    )
+    ApolloAppearance.DOT_MATRIX -> ApolloDesignTokens(
+        appearance = appearance,
+        background = Color(0xFF050505),
+        surface = Color(0xFF101010),
+        surfaceElevated = Color(0xFF1A1A1A),
+        chromeTint = Color(0xE6101010),
+        border = Color(0x45FFFFFF),
+        accent = Color(0xFFD71921), // High-contrast hardware crimson
+        onAccent = Color.White,
+        cardRadius = 6.dp,
+        pillRadius = 8.dp
+    )
+    ApolloAppearance.MATERIAL_DYNAMIC -> ApolloDesignTokens(
+        appearance = appearance,
+        background = Color(0xFF141218),
+        surface = Color(0xFF211F26),
+        surfaceElevated = Color(0xFF2B2930),
+        chromeTint = Color(0xE6211F26),
+        border = Color(0x1FD0BCFF),
+        accent = Color(0xFFD0BCFF),
+        onAccent = Color(0xFF381E72),
+        cardRadius = 24.dp,
+        pillRadius = 32.dp
     )
 }
 
-/** Deterministic warm/rich palette pair derived from track album/artist for smooth ambient backdrops. */
+@Composable
+fun ApolloTheme(
+    appearance: ApolloAppearance = ApolloAppearance.OBSIDIAN_GLASS,
+    content: @Composable () -> Unit
+) {
+    val tokens = tokensFor(appearance)
+    val scheme = darkColorScheme(
+        primary = tokens.accent,
+        onPrimary = tokens.onAccent,
+        secondary = ApolloColors.SolarEmber,
+        onSecondary = Color.White,
+        background = tokens.background,
+        onBackground = ApolloColors.TextPrimary,
+        surface = tokens.surface,
+        onSurface = ApolloColors.TextPrimary,
+        surfaceVariant = tokens.surfaceElevated,
+        onSurfaceVariant = ApolloColors.TextSecondary,
+        outline = tokens.border
+    )
+    CompositionLocalProvider(LocalApolloTokens provides tokens) {
+        MaterialTheme(
+            colorScheme = scheme,
+            content = content
+        )
+    }
+}
+
+/** Deterministic accent color pair derived from track metadata when artwork is absent. */
 fun trackAccentColors(seed: String?): Pair<Color, Color> {
     if (seed.isNullOrBlank()) return ApolloColors.SolarGold to ApolloColors.SolarEmber
     val palettes = listOf(
-        Color(0xFFF5A623) to Color(0xFF9E3A18), // Solar Gold / Ember
-        Color(0xFF6366F1) to Color(0xFF312E81), // Indigo Eclipse
-        Color(0xFFEC4899) to Color(0xFF701A75), // Velvet Rose
-        Color(0xFF14B8A6) to Color(0xFF115E59), // Aegean Teal
-        Color(0xFFF97316) to Color(0xFF7C2D12), // Sunset Amber
-        Color(0xFF8B5CF6) to Color(0xFF3B0764)  // Astral Violet
+        Color(0xFFF5A623) to Color(0xFF9E3A18),
+        Color(0xFF6366F1) to Color(0xFF312E81),
+        Color(0xFFEC4899) to Color(0xFF701A75),
+        Color(0xFF14B8A6) to Color(0xFF115E59),
+        Color(0xFFF97316) to Color(0xFF7C2D12),
+        Color(0xFF8B5CF6) to Color(0xFF3B0764)
     )
     return palettes[abs(seed.hashCode()) % palettes.size]
 }
