@@ -7,3 +7,6 @@ local.properties
 .DS_Store
 *.jks
 *.keystore
+
+# Allow consistent open-source debug keystore for seamless CI APK updates
+!androidApp/apollo-debug.jks
