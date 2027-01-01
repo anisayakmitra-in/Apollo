@@ -1,5 +1,15 @@
 package com.apollo.music.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +30,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -32,9 +41,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
@@ -61,9 +71,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,8 +83,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apollo.music.core.lyrics.ParsedLyrics
 import com.apollo.music.core.model.AudioOutputConfig
+import com.apollo.music.core.model.LyricsStyle
 import com.apollo.music.core.model.PlaybackState
+import com.apollo.music.core.model.PlayerCustomizationConfig
+import com.apollo.music.core.model.PlayerStyle
 import com.apollo.music.core.model.RepeatMode
+import com.apollo.music.core.model.TrackTransitionStyle
+import com.apollo.music.ui.components.AnimatedPlayerSkinDeck
 import com.apollo.music.ui.components.ArtworkThumbnail
 import com.apollo.music.ui.components.FullBleedArtwork
 import com.apollo.music.ui.components.springClickable
@@ -92,6 +109,7 @@ fun NowPlayingOverlay(
     state: PlaybackState,
     lyrics: ParsedLyrics?,
     outputConfig: AudioOutputConfig = state.outputConfig,
+    customization: PlayerCustomizationConfig = PlayerCustomizationConfig(),
     onUpdateOutputConfig: (AudioOutputConfig) -> Unit = {},
     onClose: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -102,6 +120,7 @@ fun NowPlayingOverlay(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
     onRemoveQueueIndex: (Int) -> Unit = {},
     onSetSleepTimer: (Long?) -> Unit = {},
     onSetPlaybackSpeed: (Float) -> Unit = {}
@@ -117,17 +136,32 @@ fun NowPlayingOverlay(
         // Ambient fluid backdrop behind everything
         FluidMeshBackdrop(seed = track.album, artworkUri = track.artworkUri, intensity = 0.85f)
 
-        // Full-bleed edge-to-edge hero artwork in ARTWORK mode
-        if (mode == NowPlayingMode.ARTWORK) {
-            FullBleedArtwork(
-                artworkUri = track.artworkUri,
-                seed = track.album,
-                fadeBottomColor = Color(0xFF0A0A0D),
+        // Full-bleed edge-to-edge hero artwork when FULL_BLEED skin is active
+        if (mode == NowPlayingMode.ARTWORK && customization.playerStyle == PlayerStyle.FULL_BLEED) {
+            AnimatedContent(
+                targetState = track.id,
+                transitionSpec = {
+                    when (customization.transitionStyle) {
+                        TrackTransitionStyle.WAVE_3D -> (fadeIn(tween(300)) + scaleIn(initialScale = 1.06f, animationSpec = tween(320, easing = FastOutSlowInEasing)))
+                            .togetherWith(fadeOut(tween(220)) + scaleOut(targetScale = 0.95f))
+                        TrackTransitionStyle.KINETIC_SLIDE -> (slideInHorizontally(tween(280)) { it / 3 } + fadeIn(tween(240)))
+                            .togetherWith(slideOutHorizontally(tween(220)) { -it / 3 } + fadeOut(tween(180)))
+                        TrackTransitionStyle.CLASSIC_FADE -> fadeIn(tween(260)).togetherWith(fadeOut(tween(200)))
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.56f)
-                    .align(Alignment.TopCenter)
-            )
+                    .align(Alignment.TopCenter),
+                label = "ApolloFullBleedTransition"
+            ) {
+                FullBleedArtwork(
+                    artworkUri = track.artworkUri,
+                    seed = track.album,
+                    fadeBottomColor = Color(0xFF0A0A0D),
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         Column(
@@ -173,28 +207,71 @@ fun NowPlayingOverlay(
                 }
             }
 
-            // Center flexible stage: Full-bleed open canvas (ARTWORK), Synced Lyrics, or Queue
+            if (customization.showStatsForNerds) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${track.quality.codec} · ${track.quality.sampleRateHz}Hz · ${track.quality.bitDepth}b · ${if (state.isBitExactBypass) "BIT-EXACT" else "F32-DSP"} · ${state.activeDeckLabel}",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = ApolloColors.LosslessMint,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+
+            // Center stage: Player Skin (Full-Bleed / Modern Vinyl / Classic Vinyl / CD Deck / Cassette), Lyrics, or Floating Glass Queue
             BoxWithConstraints(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
+                val deckSize = minOf(maxWidth, maxHeight, 290.dp)
                 when (mode) {
                     NowPlayingMode.ARTWORK -> {
-                        // Full-bleed hero is already behind — leave clean breathing space so album art shines!
-                        Spacer(Modifier.fillMaxSize())
+                        if (customization.playerStyle == PlayerStyle.FULL_BLEED) {
+                            Spacer(Modifier.fillMaxSize())
+                        } else {
+                            AnimatedContent(
+                                targetState = track.id,
+                                transitionSpec = {
+                                    when (customization.transitionStyle) {
+                                        TrackTransitionStyle.WAVE_3D -> (fadeIn(tween(280)) + scaleIn(initialScale = 0.88f))
+                                            .togetherWith(fadeOut(tween(200)) + scaleOut(targetScale = 1.08f))
+                                        TrackTransitionStyle.KINETIC_SLIDE -> (slideInHorizontally { it / 2 } + fadeIn())
+                                            .togetherWith(slideOutHorizontally { -it / 2 } + fadeOut())
+                                        TrackTransitionStyle.CLASSIC_FADE -> fadeIn().togetherWith(fadeOut())
+                                    }
+                                },
+                                label = "ApolloDeckSkinTransition"
+                            ) {
+                                AnimatedPlayerSkinDeck(
+                                    style = customization.playerStyle,
+                                    artworkUri = track.artworkUri,
+                                    seed = track.album,
+                                    isPlaying = state.isPlaying,
+                                    deckSize = deckSize
+                                )
+                            }
+                        }
                     }
                     NowPlayingMode.LYRICS -> {
                         SyncedLyricsPanel(
                             lyrics = lyrics,
                             positionMs = state.positionMs,
+                            lyricsStyle = customization.lyricsStyle,
+                            blurUnfocused = customization.blurUnfocusedLyrics,
                             onSeek = onSeek
                         )
                     }
                     NowPlayingMode.QUEUE -> {
-                        QueuePanel(
+                        FloatingGlassQueueSheet(
                             state = state,
+                            showHistory = customization.showQueueHistory,
                             onSelectIndex = onSelectQueueIndex,
-                            onRemoveIndex = onRemoveQueueIndex
+                            onMoveItem = onMoveQueueItem,
+                            onRemoveIndex = onRemoveQueueIndex,
+                            onClose = { mode = NowPlayingMode.ARTWORK }
                         )
                     }
                 }
@@ -300,34 +377,36 @@ fun NowPlayingOverlay(
                 }
             }
 
-            // Inline Volume Bar
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.VolumeDown,
-                    contentDescription = "Volume Down",
-                    tint = Color.White.copy(alpha = 0.6f),
-                    modifier = Modifier.size(18.dp)
-                )
-                Slider(
-                    value = state.volume,
-                    onValueChange = onVolumeChange,
-                    valueRange = 0f..1f,
-                    modifier = Modifier.weight(1f).height(26.dp),
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = Color.White.copy(alpha = 0.9f),
-                        inactiveTrackColor = Color.White.copy(alpha = 0.2f),
-                        thumbColor = Color.White
+            // Inline Volume Bar (can be hidden via Settings -> Hide Volume Bar)
+            if (!customization.hideVolumeBar) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.VolumeDown,
+                        contentDescription = "Volume Down",
+                        tint = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.size(18.dp)
                     )
-                )
-                Icon(
-                    Icons.AutoMirrored.Rounded.VolumeUp,
-                    contentDescription = "Volume Up",
-                    tint = Color.White.copy(alpha = 0.6f),
-                    modifier = Modifier.size(18.dp)
-                )
+                    Slider(
+                        value = state.volume,
+                        onValueChange = onVolumeChange,
+                        valueRange = 0f..1f,
+                        modifier = Modifier.weight(1f).height(26.dp),
+                        colors = SliderDefaults.colors(
+                            activeTrackColor = Color.White.copy(alpha = 0.9f),
+                            inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                            thumbColor = Color.White
+                        )
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = "Volume Up",
+                        tint = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             // Optional expandable Speed / Sleep drawer
@@ -478,6 +557,122 @@ fun NowPlayingOverlay(
 }
 
 /**
+ * Floating translucent glass Queue sheet with pinned Now Playing header,
+ * Up Next reorder arrows (↑/↓) & remove (×), and optional history display.
+ */
+@Composable
+private fun FloatingGlassQueueSheet(
+    state: PlaybackState,
+    showHistory: Boolean,
+    onSelectIndex: (Int) -> Unit,
+    onMoveItem: (Int, Int) -> Unit,
+    onRemoveIndex: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF14181E).copy(alpha = 0.86f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("Queue", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("${state.queue.size} tracks in queue", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close Queue", tint = Color.White.copy(alpha = 0.78f))
+            }
+        }
+
+        state.currentTrack?.let { cur ->
+            Text("Now Playing", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ApolloColors.SolarGold)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ApolloColors.SolarGold.copy(alpha = 0.14f))
+                    .border(1.dp, ApolloColors.SolarGold.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ArtworkThumbnail(cur.artworkUri, cur.album, size = 42.dp, cornerRadius = 10.dp)
+                Column(modifier = Modifier.padding(start = 10.dp).weight(1f)) {
+                    Text(cur.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cur.artist, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text("Playing", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ApolloColors.SolarGold)
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Next Up", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
+            Text("Tap ↑↓ to reorder · × to remove", fontSize = 10.sp, color = Color.White.copy(alpha = 0.45f))
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            itemsIndexed(state.queue) { idx, track ->
+                val isCurrent = idx == state.currentIndex
+                if (!showHistory && idx < state.currentIndex) return@itemsIndexed
+                if (isCurrent) return@itemsIndexed
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = if (idx < state.currentIndex) 0.03f else 0.06f))
+                        .clickable { onSelectIndex(idx) }
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ArtworkThumbnail(track.artworkUri, track.album, size = 38.dp, cornerRadius = 8.dp)
+                    Column(modifier = Modifier.padding(start = 10.dp).weight(1f)) {
+                        Text(
+                            text = track.title,
+                            color = if (idx < state.currentIndex) Color.White.copy(alpha = 0.5f) else Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = track.artist,
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (idx > 0) {
+                        IconButton(onClick = { onMoveItem(idx, idx - 1) }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move Up", tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(15.dp))
+                        }
+                    }
+                    if (idx < state.queue.lastIndex) {
+                        IconButton(onClick = { onMoveItem(idx, idx + 1) }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move Down", tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(15.dp))
+                        }
+                    }
+                    IconButton(onClick = { onRemoveIndex(idx) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(15.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Pure #000000 OLED Ambient / StandBy Mode with subtle anti-burn-in pixel shift,
  * minimalist live clock, song title/artist, thin Solar Gold progress bar, and minimal controls.
  */
@@ -552,7 +747,6 @@ private fun AmbientOledStandByOverlay(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            // Thin OLED progress line
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.75f)
@@ -598,12 +792,15 @@ private fun AmbientOledStandByOverlay(
 }
 
 /**
- * Synced lyrics renderer with spring active-line scaling, word-by-word solar highlight, and tap-to-seek.
+ * Synced lyrics renderer supporting 5 styles (Dynamic, Timeline, Kinetic, Classic, Solar Noir)
+ * + optional depth-of-field blur on unfocused lines and tap-to-seek.
  */
 @Composable
 fun SyncedLyricsPanel(
     lyrics: ParsedLyrics?,
     positionMs: Long,
+    lyricsStyle: LyricsStyle = LyricsStyle.DYNAMIC,
+    blurUnfocused: Boolean = true,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -631,34 +828,55 @@ fun SyncedLyricsPanel(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 32.dp, horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(if (lyricsStyle == LyricsStyle.CLASSIC) 14.dp else 20.dp)
     ) {
         itemsIndexed(lyrics.lines) { idx, line ->
             val isActive = idx == activeIndex
             val activeWordIdx = if (isActive) lyrics.activeWordIndex(idx, positionMs) else -1
             val lineScale by androidx.compose.animation.core.animateFloatAsState(
-                targetValue = if (isActive) 1.03f else 0.96f,
+                targetValue = when {
+                    !isActive -> 0.95f
+                    lyricsStyle == LyricsStyle.KINETIC -> 1.07f
+                    lyricsStyle == LyricsStyle.CLASSIC -> 1.0f
+                    else -> 1.03f
+                },
                 animationSpec = androidx.compose.animation.core.spring(
                     dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy
                 )
             )
-            val lineModifier = Modifier
+            val textAlign = when (lyricsStyle) {
+                LyricsStyle.CLASSIC, LyricsStyle.SOLAR_NOIR -> TextAlign.Center
+                else -> TextAlign.Start
+            }
+            val activeColor = when (lyricsStyle) {
+                LyricsStyle.SOLAR_NOIR -> ApolloColors.SolarGold
+                else -> Color.White
+            }
+            val baseMod = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
                     scaleX = lineScale
                     scaleY = lineScale
                     alpha = if (isActive) 1f else 0.36f
                 }
+                .let { if (!isActive && blurUnfocused) it.blur(2.dp) else it }
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(enabled = lyrics.isSynced) { onSeek(line.startTimeMs) }
                 .padding(vertical = 2.dp)
 
+            val prefix = if (lyricsStyle == LyricsStyle.TIMELINE) "${formatDuration(line.startTimeMs)}  " else ""
+
             if (isActive && line.words.isNotEmpty()) {
                 val annotated = androidx.compose.ui.text.buildAnnotatedString {
+                    if (prefix.isNotEmpty()) {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = ApolloColors.SolarGold.copy(alpha = 0.7f), fontSize = 13.sp))
+                        append(prefix)
+                        pop()
+                    }
                     line.words.forEachIndexed { wIdx, word ->
                         val wordColor = when {
                             wIdx == activeWordIdx -> ApolloColors.SolarGold
-                            wIdx < activeWordIdx -> Color.White
+                            wIdx < activeWordIdx -> activeColor
                             else -> Color.White.copy(alpha = 0.42f)
                         }
                         pushStyle(androidx.compose.ui.text.SpanStyle(color = wordColor))
@@ -669,19 +887,21 @@ fun SyncedLyricsPanel(
                 }
                 Text(
                     text = annotated,
-                    fontSize = 26.sp,
+                    fontSize = if (lyricsStyle == LyricsStyle.KINETIC) 28.sp else 25.sp,
                     lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    modifier = lineModifier
+                    textAlign = textAlign,
+                    modifier = baseMod
                 )
             } else {
                 Text(
-                    text = line.text.ifBlank { "♪" },
-                    fontSize = if (isActive) 26.sp else 20.sp,
-                    lineHeight = if (isActive) 34.sp else 27.sp,
+                    text = prefix + line.text.ifBlank { "♪" },
+                    fontSize = if (isActive) 25.sp else 19.sp,
+                    lineHeight = if (isActive) 34.sp else 26.sp,
                     fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = Color.White,
-                    modifier = lineModifier
+                    color = if (isActive) activeColor else Color.White,
+                    textAlign = textAlign,
+                    modifier = baseMod
                 )
             }
         }

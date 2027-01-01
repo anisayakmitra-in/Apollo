@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,9 +81,21 @@ fun SettingsScreen(
     conversionStatus: String?,
     backupStatus: String? = null,
     updateResult: UpdateCheckResult,
+    customization: com.apollo.music.core.model.PlayerCustomizationConfig = com.apollo.music.core.model.PlayerCustomizationConfig(),
+    meshState: com.apollo.music.data.mesh.MeshUiState = com.apollo.music.data.mesh.MeshUiState(),
     onSelectAppearance: (ApolloAppearance) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onUpdateOutputConfig: (AudioOutputConfig) -> Unit,
+    onUpdateCustomization: (com.apollo.music.core.model.PlayerCustomizationConfig) -> Unit = {},
+    onSelectAppIcon: (com.apollo.music.core.model.ApolloAppIcon) -> Unit = {},
+    onSetSurroundRole: (com.apollo.music.core.model.SurroundRole) -> Unit = {},
+    onStartMeshHost: () -> Unit = {},
+    onJoinMeshHost: (String) -> Unit = {},
+    onStopMesh: () -> Unit = {},
+    onSetMeshSyncOffset: (Int) -> Unit = {},
+    onPassMonarchy: (String) -> Unit = {},
+    onOpenSystemAudioSharing: () -> Unit = {},
+    onPreviewLockScreen: () -> Unit = {},
     onAddSource: (SavedSourceConfig) -> Unit,
     onToggleSource: (SavedSourceConfig, Boolean) -> Unit,
     onRemoveSource: (SavedSourceConfig) -> Unit,
@@ -464,9 +478,277 @@ fun SettingsScreen(
             }
         }
 
-        // Library & About Group
-        if (matches("library local music rescan backup restore json native audio engine about apollo version license wear os windows linux android")) {
+        // Player Skins, Lyrics Style, Transitions & App Icon Switcher
+        if (matches("player skin vinyl cd cassette lyrics transition icon appearance")) {
             item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(tokens.cardRadius))
+                            .background(tokens.surface)
+                            .border(1.dp, tokens.border, RoundedCornerShape(tokens.cardRadius))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("PLAYER SKINS, LYRICS & APP ICON", fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = tokens.accent)
+
+                        Text("Player Style", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(com.apollo.music.core.model.PlayerStyle.entries) { style ->
+                                FilterChip(
+                                    selected = customization.playerStyle == style,
+                                    onClick = { onUpdateCustomization(customization.copy(playerStyle = style)) },
+                                    label = { Text(style.label) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = tokens.accent, selectedLabelColor = tokens.onAccent)
+                                )
+                            }
+                        }
+
+                        Text("Lyrics Style", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(com.apollo.music.core.model.LyricsStyle.entries) { ls ->
+                                FilterChip(
+                                    selected = customization.lyricsStyle == ls,
+                                    onClick = { onUpdateCustomization(customization.copy(lyricsStyle = ls)) },
+                                    label = { Text(ls.label) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = tokens.accent, selectedLabelColor = tokens.onAccent)
+                                )
+                            }
+                        }
+
+                        Text("Music Change Transition", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(com.apollo.music.core.model.TrackTransitionStyle.entries) { ts ->
+                                FilterChip(
+                                    selected = customization.transitionStyle == ts,
+                                    onClick = { onUpdateCustomization(customization.copy(transitionStyle = ts)) },
+                                    label = { Text(ts.label) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = tokens.accent, selectedLabelColor = tokens.onAccent)
+                                )
+                            }
+                        }
+
+                        Text("Apollo App Icon (Android Launcher)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(com.apollo.music.core.model.ApolloAppIcon.entries) { ic ->
+                                FilterChip(
+                                    selected = customization.appIcon == ic,
+                                    onClick = { onSelectAppIcon(ic) },
+                                    label = { Text(ic.label) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = tokens.accent, selectedLabelColor = tokens.onAccent)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Apollo Mesh Surround (Multi-Phone + Multi-Bluetooth LAN Sync + My QR & Scan QR)
+            if (matches("mesh surround bluetooth multi device qr party sync auracast dual audio")) {
+                item {
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                    var joinInput by remember { mutableStateOf("") }
+                    var showMeshQr by remember { mutableStateOf(false) }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(tokens.cardRadius))
+                            .background(tokens.surface)
+                            .border(1.dp, tokens.accent.copy(alpha = 0.35f), RoundedCornerShape(tokens.cardRadius))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("APOLLO MESH SURROUND & MULTI-BLUETOOTH", fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = tokens.accent)
+                        Text(meshState.statusMessage, fontSize = 12.sp, color = ApolloColors.LosslessMint)
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    onStartMeshHost()
+                                    showMeshQr = true
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Host + My QR", fontSize = 12.sp)
+                            }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    val clip = clipboard.getText()?.text.orEmpty()
+                                    if (clip.isNotBlank()) {
+                                        joinInput = clip
+                                        onJoinMeshHost(clip)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Scan / Join QR", fontSize = 12.sp)
+                            }
+                        }
+
+                        if (showMeshQr && meshState.qrUri.isNotBlank()) {
+                            com.apollo.music.ui.components.ApolloQrCodeBox(
+                                payload = meshState.qrUri,
+                                size = 190.dp,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            )
+                            Text(
+                                text = "Room QR: ${meshState.qrUri} (Each joined phone can drive 1–2 Bluetooth speakers!)",
+                                fontSize = 11.sp,
+                                color = tokens.textSecondary
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = joinInput,
+                            onValueChange = { joinInput = it },
+                            placeholder = { Text("Enter Host IP:7878 or paste apollo://mesh/...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onJoinMeshHost(joinInput) },
+                                enabled = joinInput.isNotBlank(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Join Room", fontSize = 12.sp)
+                            }
+                            if (meshState.mode != com.apollo.music.data.mesh.MeshMode.OFF) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = {
+                                        showMeshQr = false
+                                        onStopMesh()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Stop Mesh", fontSize = 12.sp)
+                                }
+                            }
+                        }
+
+                        SettingsToggleRow(
+                            title = "Monarch Control (Current: ${meshState.monarchName})",
+                            subtitle = "When ON, only the Monarch can switch tracks across the Mesh; OFF allows anyone to switch",
+                            checked = customization.meshMonarchMode
+                        ) {
+                            onUpdateCustomization(customization.copy(meshMonarchMode = it))
+                        }
+
+                        var monarchTarget by remember { mutableStateOf("") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = monarchTarget,
+                                onValueChange = { monarchTarget = it },
+                                placeholder = { Text("Give Monarchy to (name/ID)...") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    onPassMonarchy(monarchTarget)
+                                    monarchTarget = ""
+                                },
+                                enabled = monarchTarget.isNotBlank()
+                            ) {
+                                Text("Pass 👑", fontSize = 11.sp)
+                            }
+                        }
+
+                        Text("Surround Channel Role (This Device)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tokens.accent)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(com.apollo.music.core.model.SurroundRole.entries) { role ->
+                                FilterChip(
+                                    selected = customization.surroundRole == role,
+                                    onClick = { onSetSurroundRole(role) },
+                                    label = { Text(role.label) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = tokens.accent, selectedLabelColor = tokens.onAccent)
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("BT Sync Offset", fontSize = 12.sp, color = tokens.textSecondary, modifier = Modifier.padding(end = 8.dp))
+                            androidx.compose.material3.Slider(
+                                value = meshState.syncOffsetMs.toFloat(),
+                                onValueChange = { onSetMeshSyncOffset(it.toInt()) },
+                                valueRange = -300f..300f,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("${meshState.syncOffsetMs}ms", fontSize = 11.sp, color = tokens.textPrimary)
+                        }
+
+                        SettingsActionRow(
+                            title = "System Dual Audio / LE Audio Auracast",
+                            subtitle = "Open Android Bluetooth settings to pair multiple speakers or enable Auracast",
+                            badge = "BT",
+                            onClick = onOpenSystemAudioSharing
+                        )
+                    }
+                }
+            }
+
+            // Lock Screen Player, Performance & Player Behavior
+            if (matches("lock screen clock flashlight performance volume status bar stats nerds queue history swipe home")) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(tokens.cardRadius))
+                            .background(tokens.surface)
+                            .border(1.dp, tokens.border, RoundedCornerShape(tokens.cardRadius))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("LOCK SCREEN, PERFORMANCE & BEHAVIOR", fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = tokens.accent)
+
+                        SettingsToggleRow("Full-Screen Lock Screen Player", "Shows over lock screen while playing (PIN stays active)", customization.lockScreenPlayerEnabled) {
+                            onUpdateCustomization(customization.copy(lockScreenPlayerEnabled = it))
+                        }
+                        SettingsToggleRow("Large Lock Screen Clock", "Large clock above artwork vs compact clock", customization.lockScreenLargeClock) {
+                            onUpdateCustomization(customization.copy(lockScreenLargeClock = it))
+                        }
+                        SettingsToggleRow("Tall 3:4 Lock Screen Artwork", "Expanded vertical cover frame on lock screen", customization.lockScreenTallArtwork) {
+                            onUpdateCustomization(customization.copy(lockScreenTallArtwork = it))
+                        }
+                        SettingsActionRow(
+                            title = "Launch Lock Screen Player Now",
+                            subtitle = "Test full-screen lock player with Flashlight & Open Apollo buttons",
+                            badge = "Open",
+                            onClick = onPreviewLockScreen
+                        )
+                        SettingsToggleRow("High Performance Mode (120/144Hz)", "Full animations and maximum display refresh rate", customization.highPerformanceMode) {
+                            onUpdateCustomization(customization.copy(highPerformanceMode = it))
+                        }
+                        SettingsToggleRow("Blur Unfocused Lyrics", "Soft depth-of-field blur on inactive lyric lines", customization.blurUnfocusedLyrics) {
+                            onUpdateCustomization(customization.copy(blurUnfocusedLyrics = it))
+                        }
+                        SettingsToggleRow("Show Stats for Nerds", "Live codec, sample rate, bit depth & active deck pill", customization.showStatsForNerds) {
+                            onUpdateCustomization(customization.copy(showStatsForNerds = it))
+                        }
+                        SettingsToggleRow("Hide Volume Bar in Player", "Removes inline volume slider from Now Playing", customization.hideVolumeBar) {
+                            onUpdateCustomization(customization.copy(hideVolumeBar = it))
+                        }
+                        SettingsToggleRow("Keep Screen On in Player", "Prevents display timeout while Now Playing is open", customization.keepScreenOnInPlayer) {
+                            onUpdateCustomization(customization.copy(keepScreenOnInPlayer = it))
+                        }
+                        SettingsToggleRow("Show Queue History", "Display previously played tracks above Now Playing", customization.showQueueHistory) {
+                            onUpdateCustomization(customization.copy(showQueueHistory = it))
+                        }
+                        SettingsToggleRow("Stop Music on Close from Recents", "Stops background playback when swiped from Recents", customization.stopOnSwipeRecents) {
+                            onUpdateCustomization(customization.copy(stopOnSwipeRecents = it))
+                        }
+                    }
+                }
+            }
+
+            if (matches("library local rescan backup export about version license native jni")) {
+                item {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -503,13 +785,38 @@ fun SettingsScreen(
                     )
                     SettingsActionRow(
                         title = "About Apollo",
-                        subtitle = "v0.0.13 · Apache License 2.0 · Android · Wear OS · Windows · Linux",
-                        badge = "v0.0.13",
+                        subtitle = "v0.0.14 · Apache License 2.0 · Android · Wear OS · Windows · Linux",
+                        badge = "v0.0.14",
                         onClick = {}
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val tokens = LocalApolloTokens.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
+            Text(subtitle, fontSize = 11.sp, color = tokens.textSecondary)
+        }
+        androidx.compose.material3.Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = tokens.accent)
+        )
     }
 }
 

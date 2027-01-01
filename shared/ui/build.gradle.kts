@@ -30,6 +30,7 @@ kotlin {
             implementation(libs.haze.materials)
             implementation(libs.coil.compose)
             implementation(libs.coil.network.okhttp)
+            implementation(libs.zxing.core)
         }
         androidMain.dependencies {
             implementation(libs.androidx.palette)

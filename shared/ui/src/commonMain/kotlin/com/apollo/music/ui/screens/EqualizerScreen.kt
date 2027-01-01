@@ -762,7 +762,8 @@ fun EqualizerScreen(
                             }
                         }
 
-                        // 1-Tap Copy Share Code & Community Import
+                        // 1-Tap Copy, My QR & Scan QR Community Sharing
+                        var showMyQr by remember { mutableStateOf(false) }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -772,21 +773,31 @@ fun EqualizerScreen(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Share & Import EQ Presets", fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                            Text("Share & Import EQ Presets (QR + Code)", fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = "${currentShareCode.take(36)}...",
-                                    fontSize = 11.sp,
-                                    color = tokens.accent,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    onClick = { showMyQr = true },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("My QR", fontSize = 12.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val clipText = clipboard.getText()?.text.orEmpty()
+                                        if (clipText.isNotBlank()) {
+                                            importInput = clipText
+                                            statusMessage = "Loaded QR/Code from clipboard — tap Import below!"
+                                        } else {
+                                            statusMessage = "Scan friend's QR with camera or paste apollo://eq/... below"
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Scan / Paste QR", fontSize = 12.sp)
+                                }
                                 OutlinedButton(
                                     onClick = {
                                         clipboard.setText(AnnotatedString(currentShareCode))
@@ -795,9 +806,20 @@ fun EqualizerScreen(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Copy", fontSize = 11.sp)
                                 }
+                            }
+
+                            if (showMyQr) {
+                                com.apollo.music.ui.components.ApolloQrCodeBox(
+                                    payload = currentShareCode,
+                                    size = 200.dp,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                                )
+                                Text(
+                                    text = "Friends can scan this QR to apply your exact 15-band EQ!",
+                                    fontSize = 11.sp,
+                                    color = tokens.textSecondary
+                                )
                             }
 
                             OutlinedTextField(

@@ -45,6 +45,10 @@ class ApolloController(
     val lyricsRepository: LyricsRepository,
     private val onPickFolder: (() -> Unit)? = null,
     private val onOpenUrl: ((String) -> Unit)? = null,
+    private val onApplyAppIcon: ((com.apollo.music.core.model.ApolloAppIcon) -> Unit)? = null,
+    private val onOpenBluetoothSettings: (() -> Unit)? = null,
+    private val onPreviewLockScreen: ((com.apollo.music.core.model.PlayerCustomizationConfig) -> Unit)? = null,
+    private val onKeepScreenOnChanged: ((Boolean) -> Unit)? = null,
     private val updater: com.apollo.music.data.updater.GitHubReleaseUpdater = com.apollo.music.data.updater.GitHubReleaseUpdater(),
     private val preferencesStore: com.apollo.music.data.prefs.ApolloPreferencesStore = com.apollo.music.data.prefs.ApolloPreferencesStore(),
     private val downloadManager: com.apollo.music.data.download.OfflineDownloadManager = com.apollo.music.data.download.OfflineDownloadManager()
@@ -74,6 +78,29 @@ class ApolloController(
 
     private val _themeMode = MutableStateFlow(initialPrefs.themeMode)
     val themeMode: StateFlow<com.apollo.music.core.model.ThemeMode> = _themeMode.asStateFlow()
+
+    private val _customization = MutableStateFlow(initialPrefs.customization)
+    val customization: StateFlow<com.apollo.music.core.model.PlayerCustomizationConfig> = _customization.asStateFlow()
+
+    private val meshService = com.apollo.music.data.mesh.ApolloMeshSyncService { packet ->
+        val current = engine.state.value.currentTrack
+        if (current == null || current.uri != packet.uri) {
+            val remoteTrack = Track(
+                id = packet.trackId,
+                title = packet.title,
+                artist = packet.artist,
+                album = packet.album,
+                durationMs = packet.durationMs,
+                uri = packet.uri,
+                artworkUri = packet.artworkUri,
+                sourceId = "mesh_sync"
+            )
+            engine.playQueue(listOf(remoteTrack), 0)
+        }
+        engine.seekTo(packet.positionMs)
+        if (packet.isPlaying) engine.play() else engine.pause()
+    }
+    val meshState: StateFlow<com.apollo.music.data.mesh.MeshUiState> = meshService.state
 
     private val _isSettingsOpen = MutableStateFlow(false)
     val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
@@ -211,7 +238,78 @@ class ApolloController(
                 themeMode = _themeMode.value,
                 outputConfig = _outputConfig.value,
                 crossfadeConfig = playbackState.value.crossfadeConfig,
-                trackLengthToleranceSec = _trackLengthToleranceSec.value
+                trackLengthToleranceSec = _trackLengthToleranceSec.value,
+                customization = _customization.value
+            )
+        )
+    }
+
+    fun updateCustomization(updated: com.apollo.music.core.model.PlayerCustomizationConfig) {
+        val prev = _customization.value
+        _customization.value = updated
+        if (prev.keepScreenOnInPlayer != updated.keepScreenOnInPlayer) {
+            onKeepScreenOnChanged?.invoke(updated.keepScreenOnInPlayer)
+        }
+        persistPreferences()
+    }
+
+    fun selectAppIcon(icon: com.apollo.music.core.model.ApolloAppIcon) {
+        _customization.value = _customization.value.copy(appIcon = icon)
+        onApplyAppIcon?.invoke(icon)
+        persistPreferences()
+    }
+
+    fun setSurroundRole(role: com.apollo.music.core.model.SurroundRole) {
+        _customization.value = _customization.value.copy(surroundRole = role)
+        val eq = playbackState.value.activeEqProfile
+        updateEqProfile(eq.copy(balance = role.balanceValue, bassBoostDb = role.bassBoostDb))
+        persistPreferences()
+    }
+
+    fun startMeshHost() {
+        meshService.startHost()
+        broadcastCurrentToMesh()
+    }
+
+    fun joinMeshHost(target: String) {
+        meshService.joinHost(target)
+    }
+
+    fun stopMesh() {
+        meshService.stop()
+    }
+
+    fun setMeshSyncOffset(offsetMs: Int) {
+        meshService.updateSyncOffset(offsetMs)
+    }
+
+    fun passMonarchyTo(memberName: String) {
+        meshService.passMonarchyTo(memberName)
+    }
+
+    fun openSystemAudioSharing() {
+        onOpenBluetoothSettings?.invoke()
+    }
+
+    fun launchLockScreenPreview() {
+        onPreviewLockScreen?.invoke(_customization.value)
+    }
+
+    private fun broadcastCurrentToMesh() {
+        val st = playbackState.value
+        val tr = st.currentTrack ?: return
+        meshService.broadcastState(
+            com.apollo.music.data.mesh.MeshSyncPacket(
+                trackId = tr.id,
+                title = tr.title,
+                artist = tr.artist,
+                album = tr.album,
+                uri = tr.uri,
+                artworkUri = tr.artworkUri,
+                durationMs = tr.durationMs,
+                isPlaying = st.isPlaying,
+                positionMs = st.positionMs,
+                hostEpochMs = System.currentTimeMillis()
             )
         )
     }

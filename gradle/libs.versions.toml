@@ -18,6 +18,7 @@ jaudiotagger = "3.0.1"
 mp3spi = "1.9.5.4"
 jflac = "1.5.2"
 smbj = "0.15.0"
+zxing = "3.5.3"
 junit = "4.13.2"
 
 [libraries]
@@ -53,6 +54,7 @@ jaudiotagger = { module = "net.jthink:jaudiotagger", version.ref = "jaudiotagger
 mp3spi = { module = "com.googlecode.soundlibs:mp3spi", version.ref = "mp3spi" }
 jflac-codec = { module = "org.jflac:jflac-codec", version.ref = "jflac" }
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 junit = { module = "junit:junit", version.ref = "junit" }

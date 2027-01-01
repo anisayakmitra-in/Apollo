@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -268,6 +269,7 @@ fun ApolloApp(controller: ApolloController) {
             }
 
             // Full-Screen Immersive Now Playing Overlay with spring physics
+            val customization by controller.customization.collectAsState()
             AnimatedVisibility(
                 visible = expandedNowPlaying && playback.currentTrack != null,
                 enter = slideInVertically(
@@ -284,6 +286,7 @@ fun ApolloApp(controller: ApolloController) {
                     state = playback,
                     lyrics = lyrics,
                     outputConfig = outputConfig,
+                    customization = customization,
                     onUpdateOutputConfig = controller::updateOutputConfig,
                     onClose = { controller.setNowPlayingExpanded(false) },
                     onTogglePlay = controller.engine::togglePlayPause,
@@ -294,10 +297,71 @@ fun ApolloApp(controller: ApolloController) {
                     onToggleShuffle = { controller.engine.setShuffle(!playback.shuffleEnabled) },
                     onCycleRepeat = controller.engine::cycleRepeatMode,
                     onSelectQueueIndex = { idx -> controller.playTrackFromList(playback.queue, idx) },
+                    onMoveQueueItem = controller.engine::moveQueueItem,
                     onRemoveQueueIndex = controller::removeFromQueue,
                     onSetSleepTimer = controller.engine::setSleepTimer,
                     onSetPlaybackSpeed = controller.engine::setPlaybackSpeed
                 )
+            }
+
+            // First-Time Welcome Prompt: "What should we address you as?"
+            if (customization.displayName.isBlank()) {
+                var nameDraft by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.86f))
+                        .padding(28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(Color(0xFF121218))
+                            .border(1.dp, tokens.accent.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text("APOLLO", fontSize = 13.sp, letterSpacing = 4.sp, fontWeight = FontWeight.ExtraBold, color = tokens.accent)
+                        Text(
+                            text = "What should we address you as?",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Used to personalize your home screen & Mesh Surround Monarch badge.",
+                            fontSize = 12.sp,
+                            color = ApolloColors.TextSecondary
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = nameDraft,
+                            onValueChange = { nameDraft = it },
+                            placeholder = { Text("Enter your name...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { controller.updateCustomization(customization.copy(displayName = "Listener")) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Skip")
+                            }
+                            androidx.compose.material3.Button(
+                                onClick = {
+                                    val chosen = nameDraft.trim().ifBlank { "Listener" }
+                                    controller.updateCustomization(customization.copy(displayName = chosen))
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Continue")
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -334,6 +398,8 @@ private fun MainTabContent(
         val conversionStatus by controller.conversionStatus.collectAsState()
         val backupStatus by controller.backupStatus.collectAsState()
         val updateResult by controller.updateResult.collectAsState()
+        val customization by controller.customization.collectAsState()
+        val meshState by controller.meshState.collectAsState()
         SettingsScreen(
             appearance = appearance,
             themeMode = themeMode,
@@ -344,9 +410,21 @@ private fun MainTabContent(
             conversionStatus = conversionStatus,
             backupStatus = backupStatus,
             updateResult = updateResult,
+            customization = customization,
+            meshState = meshState,
             onSelectAppearance = controller::setAppearance,
             onSelectThemeMode = controller::setThemeMode,
             onUpdateOutputConfig = controller::updateOutputConfig,
+            onUpdateCustomization = controller::updateCustomization,
+            onSelectAppIcon = controller::selectAppIcon,
+            onSetSurroundRole = controller::setSurroundRole,
+            onStartMeshHost = controller::startMeshHost,
+            onJoinMeshHost = controller::joinMeshHost,
+            onStopMesh = controller::stopMesh,
+            onSetMeshSyncOffset = controller::setMeshSyncOffset,
+            onPassMonarchy = controller::passMonarchyTo,
+            onOpenSystemAudioSharing = controller::openSystemAudioSharing,
+            onPreviewLockScreen = controller::launchLockScreenPreview,
             onAddSource = controller::addRemoteSource,
             onToggleSource = controller::toggleRemoteSource,
             onRemoveSource = controller::removeRemoteSource,

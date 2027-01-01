@@ -2,6 +2,7 @@ package com.apollo.music.data.prefs
 
 import com.apollo.music.core.model.AudioOutputConfig
 import com.apollo.music.core.model.CrossfadeConfig
+import com.apollo.music.core.model.PlayerCustomizationConfig
 import com.apollo.music.core.model.ThemeMode
 import com.apollo.music.data.source.SavedSourceConfig
 import java.io.File
@@ -14,7 +15,8 @@ data class ApolloUserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val outputConfig: AudioOutputConfig = AudioOutputConfig(),
     val crossfadeConfig: CrossfadeConfig = CrossfadeConfig(),
-    val trackLengthToleranceSec: Int = 5
+    val trackLengthToleranceSec: Int = 5,
+    val customization: PlayerCustomizationConfig = PlayerCustomizationConfig()
 )
 
 @Serializable

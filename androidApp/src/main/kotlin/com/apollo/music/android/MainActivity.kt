@@ -71,6 +71,36 @@ class MainActivity : ComponentActivity() {
                     startActivity(intent)
                 }
             },
+            onApplyAppIcon = { icon ->
+                ApolloAppIconSwitcher.applyIcon(applicationContext, icon)
+            },
+            onOpenBluetoothSettings = {
+                runCatching {
+                    startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            },
+            onPreviewLockScreen = { cfg ->
+                runCatching {
+                    val intent = android.content.Intent(this, ApolloLockScreenActivity::class.java).apply {
+                        putExtra("large_clock", cfg.lockScreenLargeClock)
+                        putExtra("tall_art", cfg.lockScreenTallArtwork)
+                        putExtra("keep_awake", cfg.lockScreenKeepAwake)
+                    }
+                    startActivity(intent)
+                }
+            },
+            onKeepScreenOnChanged = { keep ->
+                runOnUiThread {
+                    if (keep) {
+                        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+            },
             preferencesStore = com.apollo.music.data.prefs.ApolloPreferencesStore(
                 java.io.File(filesDir, "apollo_preferences.json")
             ),

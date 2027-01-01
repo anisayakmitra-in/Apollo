@@ -156,6 +156,76 @@ enum class ThemeMode(val label: String) {
 }
 
 @Serializable
+enum class PlayerStyle(val label: String) {
+    FULL_BLEED("Full-Bleed"),
+    MODERN_VINYL("Modern Vinyl"),
+    CLASSIC_VINYL("Classic Vinyl"),
+    CD_DECK("CD Deck"),
+    CASSETTE("Cassette")
+}
+
+@Serializable
+enum class LyricsStyle(val label: String) {
+    DYNAMIC("Dynamic"),
+    TIMELINE("Timeline"),
+    KINETIC("Kinetic"),
+    CLASSIC("Classic"),
+    SOLAR_NOIR("Solar Noir")
+}
+
+@Serializable
+enum class TrackTransitionStyle(val label: String) {
+    WAVE_3D("3D Wave"),
+    KINETIC_SLIDE("Kinetic Slide"),
+    CLASSIC_FADE("Classic Fade")
+}
+
+@Serializable
+enum class ApolloAppIcon(val label: String, val aliasSuffix: String) {
+    SOLAR_NOIR("Solar Noir", "SolarNoirAlias"),
+    ECLIPSE_GOLD("Eclipse Gold", "EclipseGoldAlias"),
+    MARBLE_HALO("Marble Halo", "MarbleHaloAlias"),
+    AZURE_SOL("Azure Sol", "AzureSolAlias")
+}
+
+@Serializable
+enum class SurroundRole(val label: String, val balanceValue: Float, val bassBoostDb: Float) {
+    FULL_STEREO("Full Stereo (L+R)", 0f, 0f),
+    FRONT_LEFT("Left Channel (L)", -1f, 0f),
+    FRONT_RIGHT("Right Channel (R)", 1f, 0f),
+    SUBWOOFER("Subwoofer / Bass", 0f, 10f)
+}
+
+@Serializable
+data class PlayerCustomizationConfig(
+    val playerStyle: PlayerStyle = PlayerStyle.FULL_BLEED,
+    val lyricsStyle: LyricsStyle = LyricsStyle.DYNAMIC,
+    val blurUnfocusedLyrics: Boolean = true,
+    val transitionStyle: TrackTransitionStyle = TrackTransitionStyle.WAVE_3D,
+    val appIcon: ApolloAppIcon = ApolloAppIcon.SOLAR_NOIR,
+    val highPerformanceMode: Boolean = true,
+    val lockScreenPlayerEnabled: Boolean = false,
+    val lockScreenShowWhilePaused: Boolean = false,
+    val lockScreenLargeClock: Boolean = true,
+    val lockScreenTallArtwork: Boolean = true,
+    val lockScreenKeepAwake: Boolean = false,
+    val hideVolumeBar: Boolean = false,
+    val keepScreenOnInPlayer: Boolean = false,
+    val hideStatusBarInPlayer: Boolean = false,
+    val showStatsForNerds: Boolean = false,
+    val showQueueHistory: Boolean = true,
+    val stopOnSwipeRecents: Boolean = false,
+    val playNextOnSwipe: Boolean = true,
+    val dontRepeatInSession: Boolean = false,
+    val squareThumbnails: Boolean = true,
+    val showSpeedDialOnHome: Boolean = true,
+    val hideRecentsOnHome: Boolean = false,
+    val surroundRole: SurroundRole = SurroundRole.FULL_STEREO,
+    val displayName: String = "",
+    val meshMonarchMode: Boolean = true
+)
+
+@Serializable
 data class EqProfile(
     val deviceKey: String = "default",
     val deviceName: String = "Default Output",
