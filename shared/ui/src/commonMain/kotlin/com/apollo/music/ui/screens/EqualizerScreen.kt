@@ -24,6 +24,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -224,6 +226,103 @@ fun EqualizerScreen(
                         onCheckedChange = { onUpdateEq(eq.copy(replayGainEnabled = it)) },
                         colors = SwitchDefaults.colors(checkedTrackColor = ApolloColors.SolarGold)
                     )
+                }
+            }
+        }
+
+        // Poweramp-style AutoEQ Bank & Community Share / Import Card
+        item {
+            var importInput by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            var statusMessage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+
+            val currentShareCode = androidx.compose.runtime.remember(eq) {
+                val preset = com.apollo.music.core.dsp.ShareableEqPreset(
+                    name = "${eq.deviceName} EQ",
+                    targetDevice = eq.deviceName,
+                    preampDb = eq.preampDb,
+                    limiterEnabled = eq.limiterEnabled,
+                    bands = EqProfile.BAND_FREQUENCIES_HZ.mapIndexed { idx, hz ->
+                        com.apollo.music.core.dsp.ParametricBand(
+                            freqHz = hz,
+                            gainDb = eq.bandGainsDb.getOrElse(idx) { 0f }
+                        )
+                    }
+                )
+                com.apollo.music.core.dsp.EqPresetCodec.encodeShareCode(preset)
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(ApolloColors.GlassTint)
+                    .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("AutoEQ & Community Sharing", fontWeight = FontWeight.SemiBold, color = ApolloColors.TextPrimary)
+                Text(
+                    "Pick a headphone AutoEQ curve, share your Apollo EQ code, or paste Poweramp JSON / Squiglink AutoEQ text.",
+                    fontSize = 12.sp,
+                    color = ApolloColors.TextSecondary
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(com.apollo.music.core.dsp.EqPresetCodec.AUTO_EQ_BANK) { autoPreset ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val mapped = EqProfile.BAND_FREQUENCIES_HZ.map { hz ->
+                                    autoPreset.bands.minByOrNull { kotlin.math.abs(it.freqHz - hz) }?.gainDb ?: 0f
+                                }
+                                onUpdateEq(eq.copy(enabled = true, preampDb = autoPreset.preampDb, bandGainsDb = mapped))
+                                statusMessage = "Applied AutoEQ: ${autoPreset.name}"
+                            },
+                            label = { Text(autoPreset.name) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = ApolloColors.SurfaceElevated,
+                                labelColor = ApolloColors.TextPrimary
+                            )
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Share Code: ${currentShareCode.take(56)}...",
+                    fontSize = 11.sp,
+                    color = ApolloColors.SolarGold
+                )
+
+                androidx.compose.material3.OutlinedTextField(
+                    value = importInput,
+                    onValueChange = { importInput = it },
+                    placeholder = { Text("Paste apollo://eq/..., Poweramp JSON, or AutoEQ text") },
+                    singleLine = false,
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                androidx.compose.material3.Button(
+                    onClick = {
+                        val imported = com.apollo.music.core.dsp.EqPresetCodec.importAny(importInput)
+                        if (imported != null) {
+                            val mapped = EqProfile.BAND_FREQUENCIES_HZ.map { hz ->
+                                imported.bands.minByOrNull { kotlin.math.abs(it.freqHz - hz) }?.gainDb ?: 0f
+                            }
+                            onUpdateEq(eq.copy(enabled = true, preampDb = imported.preampDb, bandGainsDb = mapped))
+                            statusMessage = "Imported \"${imported.name}\" (${imported.bands.size} bands)"
+                            importInput = ""
+                        } else {
+                            statusMessage = "Could not parse EQ preset — check format"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Import Shared EQ Preset")
+                }
+
+                if (statusMessage != null) {
+                    Text(statusMessage!!, fontSize = 12.sp, color = ApolloColors.LosslessMint)
                 }
             }
         }

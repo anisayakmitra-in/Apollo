@@ -77,6 +77,7 @@ fun NowPlayingOverlay(
 ) {
     val track = state.currentTrack ?: return
     var mode by remember { mutableStateOf(NowPlayingMode.ARTWORK) }
+    var showPipeline by remember { mutableStateOf(false) }
     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -97,10 +98,16 @@ fun NowPlayingOverlay(
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White)
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showPipeline = true }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
                     Text("NOW PLAYING", fontSize = 10.sp, letterSpacing = 2.sp, color = Color.White.copy(alpha = 0.7f))
                     Text(
-                        text = track.quality.badgeLabel(),
+                        text = "${track.quality.badgeLabel()} ↗",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (track.quality.isLossless) ApolloColors.LosslessMint else ApolloColors.SolarGold
@@ -263,6 +270,13 @@ fun NowPlayingOverlay(
                 }
             }
             Spacer(Modifier.height(12.dp))
+        }
+
+        if (showPipeline) {
+            com.apollo.music.ui.components.AudioPipelineModal(
+                state = state,
+                onDismiss = { showPipeline = false }
+            )
         }
     }
 }
