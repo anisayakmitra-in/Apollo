@@ -25,10 +25,10 @@ import kotlinx.coroutines.launch
 
 enum class NavTab(val label: String) {
     HOME("Home"),
-    SEARCH("Search"),
+    EXPLORE("Explore"),
     LIBRARY("Library"),
-    SOURCES("Sources"),
-    DSP("DSP")
+    SEARCH("Search"),
+    DSP("Lab")
 }
 
 enum class InspectorTab {
@@ -43,7 +43,9 @@ class ApolloController(
     val engine: AudioEngine,
     val library: LibraryRepository,
     val lyricsRepository: LyricsRepository,
-    private val onPickFolder: (() -> Unit)? = null
+    private val onPickFolder: (() -> Unit)? = null,
+    private val onOpenUrl: ((String) -> Unit)? = null,
+    private val updater: com.apollo.music.data.updater.GitHubReleaseUpdater = com.apollo.music.data.updater.GitHubReleaseUpdater()
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -64,8 +66,19 @@ class ApolloController(
     private val _trackLengthToleranceSec = MutableStateFlow(5)
     val trackLengthToleranceSec: StateFlow<Int> = _trackLengthToleranceSec.asStateFlow()
 
-    private val _appearance = MutableStateFlow(com.apollo.music.core.model.ApolloAppearance.OBSIDIAN_GLASS)
+    private val _appearance = MutableStateFlow(com.apollo.music.core.model.ApolloAppearance.OBSIDIAN)
     val appearance: StateFlow<com.apollo.music.core.model.ApolloAppearance> = _appearance.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(com.apollo.music.core.model.ThemeMode.DARK)
+    val themeMode: StateFlow<com.apollo.music.core.model.ThemeMode> = _themeMode.asStateFlow()
+
+    private val _isSettingsOpen = MutableStateFlow(false)
+    val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
+
+    private val _updateResult = MutableStateFlow<com.apollo.music.data.updater.UpdateCheckResult>(
+        com.apollo.music.data.updater.UpdateCheckResult.Idle
+    )
+    val updateResult: StateFlow<com.apollo.music.data.updater.UpdateCheckResult> = _updateResult.asStateFlow()
 
     private val _outputConfig = MutableStateFlow(com.apollo.music.core.model.AudioOutputConfig())
     val outputConfig: StateFlow<com.apollo.music.core.model.AudioOutputConfig> = _outputConfig.asStateFlow()
@@ -127,11 +140,35 @@ class ApolloController(
     }
 
     fun selectTab(tab: NavTab) {
+        _isSettingsOpen.value = false
         _selectedTab.value = tab
+    }
+
+    fun openSettings() {
+        _isSettingsOpen.value = true
+    }
+
+    fun closeSettings() {
+        _isSettingsOpen.value = false
     }
 
     fun setAppearance(newAppearance: com.apollo.music.core.model.ApolloAppearance) {
         _appearance.value = newAppearance
+    }
+
+    fun setThemeMode(mode: com.apollo.music.core.model.ThemeMode) {
+        _themeMode.value = mode
+    }
+
+    fun checkForUpdates() {
+        scope.launch {
+            _updateResult.value = com.apollo.music.data.updater.UpdateCheckResult.Checking
+            _updateResult.value = updater.checkForUpdate()
+        }
+    }
+
+    fun openUpdateUrl(url: String) {
+        onOpenUrl?.invoke(url)
     }
 
     fun updateOutputConfig(config: com.apollo.music.core.model.AudioOutputConfig) {

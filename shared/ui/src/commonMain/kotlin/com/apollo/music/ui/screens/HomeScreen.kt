@@ -49,6 +49,16 @@ import com.apollo.music.ui.theme.ApolloColors
 import com.apollo.music.ui.theme.formatDuration
 import com.apollo.music.ui.theme.trackAccentColors
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.apollo.music.ui.theme.LocalApolloTokens
+
+private val HomeMoodFilters = listOf("All", "Hi-Res", "Chill", "Energy", "Focus", "Romance")
+
 @Composable
 fun HomeScreen(
     tracks: List<Track>,
@@ -62,8 +72,18 @@ fun HomeScreen(
     onTogglePin: (Track) -> Unit,
     onRescan: () -> Unit,
     onAddFolder: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
 ) {
+    val tokens = LocalApolloTokens.current
+    var selectedMood by remember { mutableStateOf("All") }
+    val filteredTracks = remember(tracks, selectedMood) {
+        when (selectedMood) {
+            "Hi-Res" -> tracks.filter { it.quality.isLossless }.ifEmpty { tracks }
+            else -> tracks
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -72,9 +92,9 @@ fun HomeScreen(
             top = 20.dp,
             bottom = bottomPadding.calculateBottomPadding()
         ),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Header
+        // Header with Settings button
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -87,29 +107,60 @@ fun HomeScreen(
                         fontSize = 11.sp,
                         letterSpacing = 3.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ApolloColors.SolarGold
+                        color = tokens.accent
                     )
                     Text(
-                        text = "God of Music",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ApolloColors.TextPrimary
+                        text = "Home",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = tokens.textPrimary
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onAddFolder) {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = "Add Folder", tint = ApolloColors.TextPrimary)
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = "Add Folder", tint = tokens.textPrimary)
                     }
                     IconButton(onClick = onRescan, enabled = !isScanning) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Rescan", tint = ApolloColors.SolarGold)
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Rescan", tint = tokens.accent)
+                    }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(tokens.surface)
+                            .border(1.dp, tokens.border, CircleShape)
+                    ) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = tokens.textPrimary)
                     }
                 }
             }
         }
 
+        // Mood Filter Pills
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(HomeMoodFilters) { mood ->
+                    val active = mood == selectedMood
+                    Text(
+                        text = mood,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (active) tokens.onAccent else tokens.textPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) tokens.accent else tokens.surface)
+                            .border(1.dp, if (active) tokens.accent else tokens.border, RoundedCornerShape(999.dp))
+                            .clickable { selectedMood = mood }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+
         // 2-column Quick Resume Grid
-        if (tracks.isNotEmpty()) {
+        if (filteredTracks.isNotEmpty()) {
             item {
-                val quickTracks = tracks.take(4)
+                val quickTracks = filteredTracks.take(4)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     quickTracks.chunked(2).forEach { rowItems ->
                         Row(

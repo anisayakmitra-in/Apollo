@@ -38,8 +38,8 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "Apollo"
             // jpackage (.msi/.deb) requires major version >= 1
-            packageVersion = "1.0.7"
-            description = "Apollo — Zero-tradeoff Music Player for Android, Windows, and Linux"
+            packageVersion = "1.0.8"
+            description = "Apollo — Zero-tradeoff Music Player for Android, Wear OS, Windows, and Linux"
             linux {
                 menuGroup = "AudioVideo"
                 iconFile.set(project.file("src/main/resources/apollo_icon.png"))

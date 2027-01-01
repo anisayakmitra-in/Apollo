@@ -35,14 +35,18 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Assemble Android Debug APK
-        run: ./gradlew :androidApp:assembleDebug
-      - name: Rename APK for release
-        run: cp androidApp/build/outputs/apk/debug/androidApp-debug.apk Apollo-Android-debug.apk
+      - name: Assemble Android & Wear OS APKs
+        run: ./gradlew :androidApp:assembleDebug :wearApp:assembleDebug
+      - name: Rename APKs for release
+        run: |
+          cp androidApp/build/outputs/apk/debug/androidApp-debug.apk Apollo-Android-debug.apk
+          cp wearApp/build/outputs/apk/debug/wearApp-debug.apk Apollo-WearOS-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: apollo-android
-          path: Apollo-Android-debug.apk
+          path: |
+            Apollo-Android-debug.apk
+            Apollo-WearOS-debug.apk
 
   build-linux:
     name: Build Linux Package (.deb)

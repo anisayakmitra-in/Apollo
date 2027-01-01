@@ -30,11 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,12 +63,13 @@ import com.apollo.music.ui.components.DesktopPlayerDock
 import com.apollo.music.ui.components.MobileMiniPlayerBar
 import com.apollo.music.ui.components.springClickable
 import com.apollo.music.ui.screens.EqualizerScreen
+import com.apollo.music.ui.screens.ExploreScreen
 import com.apollo.music.ui.screens.HomeScreen
 import com.apollo.music.ui.screens.LibraryScreen
 import com.apollo.music.ui.screens.NowPlayingOverlay
 import com.apollo.music.ui.screens.QueuePanel
 import com.apollo.music.ui.screens.SearchScreen
-import com.apollo.music.ui.screens.SourcesScreen
+import com.apollo.music.ui.screens.SettingsScreen
 import com.apollo.music.ui.screens.SyncedLyricsPanel
 import com.apollo.music.ui.state.ApolloController
 import com.apollo.music.ui.state.InspectorTab
@@ -91,6 +93,9 @@ fun ApolloApp(controller: ApolloController) {
     val savedSources by controller.savedSources.collectAsState()
     val toleranceSec by controller.trackLengthToleranceSec.collectAsState()
     val appearance by controller.appearance.collectAsState()
+    val themeMode by controller.themeMode.collectAsState()
+    val isSettingsOpen by controller.isSettingsOpen.collectAsState()
+    val updateResult by controller.updateResult.collectAsState()
     val outputConfig by controller.outputConfig.collectAsState()
     val conversionStatus by controller.conversionStatus.collectAsState()
     val selectedTab by controller.selectedTab.collectAsState()
@@ -100,7 +105,7 @@ fun ApolloApp(controller: ApolloController) {
     val lyrics by controller.currentLyrics.collectAsState()
     val isScanning by controller.isScanning.collectAsState()
 
-    ApolloTheme(appearance = appearance) {
+    ApolloTheme(appearance = appearance, themeMode = themeMode) {
         val tokens = com.apollo.music.ui.theme.LocalApolloTokens.current
         BoxWithConstraints(
             modifier = Modifier
@@ -114,11 +119,14 @@ fun ApolloApp(controller: ApolloController) {
                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         DesktopSidebar(
                             selectedTab = selectedTab,
-                            onSelectTab = controller::selectTab
+                            isSettingsOpen = isSettingsOpen,
+                            onSelectTab = controller::selectTab,
+                            onOpenSettings = controller::openSettings
                         )
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             MainTabContent(
                                 selectedTab = selectedTab,
+                                isSettingsOpen = isSettingsOpen,
                                 controller = controller,
                                 tracks = tracks,
                                 pins = pins,
@@ -182,6 +190,7 @@ fun ApolloApp(controller: ApolloController) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     MainTabContent(
                         selectedTab = selectedTab,
+                        isSettingsOpen = isSettingsOpen,
                         controller = controller,
                         tracks = tracks,
                         pins = pins,
@@ -201,7 +210,7 @@ fun ApolloApp(controller: ApolloController) {
                             .padding(bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (showExpandedMini) {
+                        if (showExpandedMini && !isSettingsOpen) {
                             MobileMiniPlayerBar(
                                 state = playback,
                                 onTogglePlay = controller.engine::togglePlayPause,
@@ -222,7 +231,7 @@ fun ApolloApp(controller: ApolloController) {
                                 onSelectTab = controller::selectTab,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (!showExpandedMini && playback.currentTrack != null) {
+                            if ((!showExpandedMini || isSettingsOpen) && playback.currentTrack != null) {
                                 FloatingArtworkProgressOrb(
                                     state = playback,
                                     onClick = { controller.setNowPlayingExpanded(true) }
@@ -259,6 +268,7 @@ fun ApolloApp(controller: ApolloController) {
 @Composable
 private fun MainTabContent(
     selectedTab: NavTab,
+    isSettingsOpen: Boolean,
     controller: ApolloController,
     tracks: List<Track>,
     pins: List<PinnedItem>,
@@ -270,6 +280,40 @@ private fun MainTabContent(
     isScanning: Boolean,
     bottomPadding: PaddingValues
 ) {
+    if (isSettingsOpen) {
+        val appearance by controller.appearance.collectAsState()
+        val themeMode by controller.themeMode.collectAsState()
+        val outputConfig by controller.outputConfig.collectAsState()
+        val conversionStatus by controller.conversionStatus.collectAsState()
+        val updateResult by controller.updateResult.collectAsState()
+        SettingsScreen(
+            appearance = appearance,
+            themeMode = themeMode,
+            outputConfig = outputConfig,
+            savedSources = savedSources,
+            toleranceSec = toleranceSec,
+            currentTrack = playback.currentTrack,
+            conversionStatus = conversionStatus,
+            updateResult = updateResult,
+            onSelectAppearance = controller::setAppearance,
+            onSelectThemeMode = controller::setThemeMode,
+            onUpdateOutputConfig = controller::updateOutputConfig,
+            onAddSource = controller::addRemoteSource,
+            onToggleSource = controller::toggleRemoteSource,
+            onRemoveSource = controller::removeRemoteSource,
+            onMoveSource = controller::moveRemoteSource,
+            onToleranceChange = controller::updateTrackLengthTolerance,
+            onRescan = controller::rescanLibrary,
+            onConvertTrack = controller::convertTrackAndPlay,
+            onCheckForUpdates = controller::checkForUpdates,
+            onOpenUpdateUrl = controller::openUpdateUrl,
+            onOpenAudioLab = { controller.selectTab(NavTab.DSP) },
+            onBack = controller::closeSettings,
+            bottomPadding = bottomPadding
+        )
+        return
+    }
+
     when (selectedTab) {
         NavTab.HOME -> HomeScreen(
             tracks = tracks,
@@ -283,6 +327,15 @@ private fun MainTabContent(
             onTogglePin = controller::togglePinTrack,
             onRescan = controller::rescanLibrary,
             onAddFolder = controller::triggerAddFolder,
+            onOpenSettings = controller::openSettings,
+            bottomPadding = bottomPadding
+        )
+        NavTab.EXPLORE -> ExploreScreen(
+            tracks = tracks,
+            smartMixes = smartMixes,
+            onPlayTrack = controller::playTrackFromList,
+            onPlayMix = controller::playPlaylist,
+            onOpenSettings = controller::openSettings,
             bottomPadding = bottomPadding
         )
         NavTab.LIBRARY -> LibraryScreen(
@@ -301,17 +354,6 @@ private fun MainTabContent(
             onPlayTrack = controller::playTrackFromList,
             onToggleLike = controller::toggleLike,
             onTogglePin = controller::togglePinTrack,
-            bottomPadding = bottomPadding
-        )
-        NavTab.SOURCES -> SourcesScreen(
-            sources = savedSources,
-            trackLengthToleranceSec = toleranceSec,
-            onAddSource = controller::addRemoteSource,
-            onToggleSource = controller::toggleRemoteSource,
-            onRemoveSource = controller::removeRemoteSource,
-            onMoveSource = controller::moveRemoteSource,
-            onToleranceChange = controller::updateTrackLengthTolerance,
-            onRescan = controller::rescanLibrary,
             bottomPadding = bottomPadding
         )
         NavTab.DSP -> {
@@ -335,48 +377,78 @@ private fun MainTabContent(
 }
 
 @Composable
-private fun DesktopSidebar(selectedTab: NavTab, onSelectTab: (NavTab) -> Unit) {
+private fun DesktopSidebar(
+    selectedTab: NavTab,
+    isSettingsOpen: Boolean,
+    onSelectTab: (NavTab) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val tokens = com.apollo.music.ui.theme.LocalApolloTokens.current
     Column(
         modifier = Modifier
             .width(216.dp)
             .fillMaxHeight()
-            .background(ApolloColors.SurfaceDark)
-            .border(1.dp, ApolloColors.GlassBorder)
+            .background(tokens.surface)
+            .border(1.dp, tokens.border)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = "APOLLO",
-            fontSize = 18.sp,
-            letterSpacing = 4.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = ApolloColors.SolarGold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
-        )
-        NavTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) ApolloColors.SolarGold.copy(alpha = 0.16f) else Color.Transparent)
-                    .clickable { onSelectTab(tab) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = tabIcon(tab),
-                    contentDescription = tab.label,
-                    tint = if (selected) ApolloColors.SolarGold else ApolloColors.TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = tab.label,
-                    color = if (selected) ApolloColors.TextPrimary else ApolloColors.TextSecondary,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "APOLLO",
+                fontSize = 18.sp,
+                letterSpacing = 4.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = tokens.accent,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+            )
+            NavTab.entries.forEach { tab ->
+                val selected = !isSettingsOpen && tab == selectedTab
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) tokens.accent.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable { onSelectTab(tab) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = tabIcon(tab),
+                        contentDescription = tab.label,
+                        tint = if (selected) tokens.accent else tokens.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = tab.label,
+                        color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
             }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isSettingsOpen) tokens.accent.copy(alpha = 0.16f) else Color.Transparent)
+                .clickable(onClick = onOpenSettings)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = "Settings",
+                tint = if (isSettingsOpen) tokens.accent else tokens.textSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = "Settings",
+                color = if (isSettingsOpen) tokens.textPrimary else tokens.textSecondary,
+                fontWeight = if (isSettingsOpen) FontWeight.SemiBold else FontWeight.Normal
+            )
         }
     }
 }
@@ -488,8 +560,8 @@ private fun FloatingArtworkProgressOrb(
 
 private fun tabIcon(tab: NavTab): ImageVector = when (tab) {
     NavTab.HOME -> Icons.Rounded.Home
-    NavTab.SEARCH -> Icons.Rounded.Search
+    NavTab.EXPLORE -> Icons.Rounded.Explore
     NavTab.LIBRARY -> Icons.Rounded.LibraryMusic
-    NavTab.SOURCES -> Icons.Rounded.CloudQueue
+    NavTab.SEARCH -> Icons.Rounded.Search
     NavTab.DSP -> Icons.Rounded.GraphicEq
 }

@@ -61,6 +61,13 @@ fun main() = application {
                         controller.rescanLibrary()
                     }
                 }
+            },
+            onOpenUrl = { url ->
+                runCatching {
+                    if (java.awt.Desktop.isDesktopSupported()) {
+                        java.awt.Desktop.getDesktop().browse(java.net.URI(url))
+                    }
+                }
             }
         )
     }

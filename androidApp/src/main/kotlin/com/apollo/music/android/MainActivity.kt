@@ -46,7 +46,16 @@ class MainActivity : ComponentActivity() {
         controller = ApolloController(
             engine = engine,
             library = libraryRepo,
-            lyricsRepository = lyricsRepo
+            lyricsRepository = lyricsRepo,
+            onOpenUrl = { url ->
+                runCatching {
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(url)
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                }
+            }
         )
 
         requestAudioPermissionIfNeeded()
