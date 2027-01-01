@@ -342,12 +342,166 @@ class StereoWidthProcessor : DspProcessor {
 }
 
 /**
+ * Dedicated 75 Hz Cytomic SVF Low-Shelf Bass Boost stage (0..12 dB).
+ * Self-bypasses when gain is near 0 dB so bit-exact passthrough is preserved.
+ */
+class BassBoostProcessor : DspProcessor {
+    var gainDb: Float = 0f
+        set(value) {
+            val clamped = value.coerceIn(0f, 12f)
+            if (field != clamped) {
+                field = clamped
+                recomputeCoefficients()
+            }
+        }
+
+    private var sampleRateHz: Int = 44100
+    private var channelCount: Int = 2
+    private var a1 = 0f
+    private var a2 = 0f
+    private var a3 = 0f
+    private var m0 = 1f
+    private var m1 = 0f
+    private var m2 = 0f
+    private var ic1eq = FloatArray(8)
+    private var ic2eq = FloatArray(8)
+
+    override val isActive: Boolean
+        get() = abs(gainDb) >= 0.05f
+
+    override fun configure(sampleRateHz: Int, channelCount: Int) {
+        if (this.sampleRateHz != sampleRateHz || this.channelCount != channelCount) {
+            this.sampleRateHz = sampleRateHz.coerceAtLeast(8000)
+            this.channelCount = channelCount.coerceIn(1, 8)
+            if (ic1eq.size < this.channelCount) {
+                ic1eq = FloatArray(this.channelCount)
+                ic2eq = FloatArray(this.channelCount)
+            }
+            reset()
+        }
+        recomputeCoefficients()
+    }
+
+    private fun recomputeCoefficients() {
+        val sr = sampleRateHz.toDouble()
+        val a = 10.0.pow(gainDb.toDouble() / 40.0)
+        val g = tan(PI * 75.0 / sr) / sqrt(a)
+        val k = 1.0 / 0.7071
+        val cA1 = 1.0 / (1.0 + g * (g + k))
+        val cA2 = g * cA1
+        val cA3 = g * cA2
+        a1 = cA1.toFloat()
+        a2 = cA2.toFloat()
+        a3 = cA3.toFloat()
+        m0 = 1f
+        m1 = (k * (a - 1.0)).toFloat()
+        m2 = (a * a - 1.0).toFloat()
+    }
+
+    override fun process(block: AudioBlock) {
+        if (!isActive) return
+        if (block.sampleRateHz != sampleRateHz || block.channelCount != channelCount) {
+            configure(block.sampleRateHz, block.channelCount)
+        }
+        val samples = block.samples
+        val frames = block.frameCount
+        val channels = block.channelCount
+        for (ch in 0 until channels) {
+            var s1 = ic1eq[ch]
+            var s2 = ic2eq[ch]
+            var idx = ch
+            for (f in 0 until frames) {
+                val v0 = samples[idx]
+                val v3 = v0 - s2
+                val v1 = a1 * s1 + a2 * v3
+                val v2 = s2 + a2 * s1 + a3 * v3
+                s1 = 2f * v1 - s1
+                s2 = 2f * v2 - s2
+                val out = m0 * v0 + m1 * v1 + m2 * v2
+                samples[idx] = if (out.isFinite()) out else 0f
+                idx += channels
+            }
+            ic1eq[ch] = if (abs(s1) < 1e-20f) 0f else s1
+            ic2eq[ch] = if (abs(s2) < 1e-20f) 0f else s2
+        }
+    }
+
+    override fun reset() {
+        ic1eq.fill(0f)
+        ic2eq.fill(0f)
+    }
+}
+
+/**
+ * Lightweight stereo crossfeed + short Haas room delay processor for natural headphone soundstage.
+ * Self-bypasses when disabled so bit-exact passthrough is preserved.
+ */
+class SpatialRoomProcessor : DspProcessor {
+    var enabled: Boolean = false
+
+    private var sampleRateHz: Int = 44100
+    private var delaySamples: Int = 18 // ~0.4 ms interaural Haas delay at 44.1 kHz
+    private var delayL = FloatArray(256)
+    private var delayR = FloatArray(256)
+    private var writeIdx = 0
+
+    override val isActive: Boolean
+        get() = enabled
+
+    override fun configure(sampleRateHz: Int, channelCount: Int) {
+        val clampedSr = sampleRateHz.coerceAtLeast(8000)
+        if (this.sampleRateHz != clampedSr) {
+            this.sampleRateHz = clampedSr
+            // ~0.45 ms interaural Haas delay, clamped safely inside ring buffer
+            delaySamples = ((clampedSr * 0.00045).toInt()).coerceIn(4, 200)
+            reset()
+        }
+    }
+
+    override fun process(block: AudioBlock) {
+        if (!isActive || block.channelCount < 2) return
+        if (block.sampleRateHz != sampleRateHz) {
+            configure(block.sampleRateHz, block.channelCount)
+        }
+        val samples = block.samples
+        val channels = block.channelCount
+        val frames = block.frameCount
+        val bufLen = delayL.size
+        val crossfeedGain = 0.18f
+        val directGain = 0.90f
+        var idx = 0
+        for (f in 0 until frames) {
+            val l = samples[idx]
+            val r = samples[idx + 1]
+            val readIdx = (writeIdx - delaySamples + bufLen) % bufLen
+            val delayedL = delayL[readIdx]
+            val delayedR = delayR[readIdx]
+            delayL[writeIdx] = l
+            delayR[writeIdx] = r
+            writeIdx = (writeIdx + 1) % bufLen
+            samples[idx] = directGain * l + crossfeedGain * delayedR
+            samples[idx + 1] = directGain * r + crossfeedGain * delayedL
+            idx += channels
+        }
+    }
+
+    override fun reset() {
+        delayL.fill(0f)
+        delayR.fill(0f)
+        writeIdx = 0
+    }
+}
+
+/**
  * Canonical Float32 DSP chain shared across Android and Desktop playback engines.
- * Guarantees true bit-exact bypass when EQ, ReplayGain, Stereo Width, and Balance are neutral.
+ * Guarantees true bit-exact bypass when EQ, ReplayGain, Bass Boost, Spatial Room,
+ * Stereo Width, and Balance are all neutral.
  */
 class DspChain {
     val replayGain = ReplayGainProcessor()
     val eq = ParametricEqProcessor()
+    val bassBoost = BassBoostProcessor()
+    val spatialRoom = SpatialRoomProcessor()
     val stereoWidth = StereoWidthProcessor()
     val balance = BalanceProcessor()
     val limiter = PeakLimiterProcessor()
@@ -357,13 +511,20 @@ class DspChain {
      * byte-identically to the output device.
      */
     val isBitExactBypass: Boolean
-        get() = !replayGain.isActive && !eq.isActive && !stereoWidth.isActive && !balance.isActive
+        get() = !replayGain.isActive &&
+            !eq.isActive &&
+            !bassBoost.isActive &&
+            !spatialRoom.isActive &&
+            !stereoWidth.isActive &&
+            !balance.isActive
 
     fun applyProfile(profile: EqProfile, trackReplayGainDb: Float? = null) {
         replayGain.enabled = profile.replayGainEnabled
         replayGain.trackGainDb = trackReplayGainDb ?: 0f
         eq.enabled = profile.enabled
         eq.setGains(profile.preampDb, profile.bandGainsDb)
+        bassBoost.gainDb = profile.bassBoostDb
+        spatialRoom.enabled = profile.spatialRoomEnabled
         stereoWidth.widthPct = profile.stereoWidthPct
         balance.balance = profile.balance
         limiter.enabled = profile.limiterEnabled
@@ -380,6 +541,8 @@ class DspChain {
     fun configure(sampleRateHz: Int, channelCount: Int) {
         replayGain.configure(sampleRateHz, channelCount)
         eq.configure(sampleRateHz, channelCount)
+        bassBoost.configure(sampleRateHz, channelCount)
+        spatialRoom.configure(sampleRateHz, channelCount)
         stereoWidth.configure(sampleRateHz, channelCount)
         balance.configure(sampleRateHz, channelCount)
         limiter.configure(sampleRateHz, channelCount)
@@ -389,6 +552,8 @@ class DspChain {
         if (isBitExactBypass) return
         replayGain.process(block)
         eq.process(block)
+        bassBoost.process(block)
+        spatialRoom.process(block)
         stereoWidth.process(block)
         balance.process(block)
         limiter.process(block)
@@ -397,6 +562,8 @@ class DspChain {
     fun reset() {
         replayGain.reset()
         eq.reset()
+        bassBoost.reset()
+        spatialRoom.reset()
         stereoWidth.reset()
         balance.reset()
         limiter.reset()

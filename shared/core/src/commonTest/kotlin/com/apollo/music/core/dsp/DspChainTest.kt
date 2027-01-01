@@ -133,4 +133,70 @@ class DspChainTest {
         assertTrue(peakRight > 0.40f, "6dB Low Shelf at 50Hz should boost right channel > 0.40, was $peakRight")
         assertTrue(abs(peakLeft / peakRight - 0.5f) < 0.05f, "Balance +0.5 should make left ~50% of right")
     }
+
+    @Test
+    fun bassBoostAndSpatialDisableBitExactBypassAndModifyAudio() {
+        val chain = DspChain()
+        chain.configure(48000, 2)
+        chain.applyProfile(EqProfile(enabled = false, bassBoostDb = 6f, limiterEnabled = false))
+        assertFalse(chain.isBitExactBypass, "Bass Boost > 0 dB must disable bit-exact bypass")
+
+        val block = AudioBlock(4096)
+        block.prepare(frameCount = 1024, channelCount = 2, sampleRateHz = 48000)
+        var inputEnergy = 0.0
+        for (f in 0 until 1024) {
+            val s = sin(2.0 * PI * 60.0 * f / 48000.0).toFloat() * 0.25f
+            block.samples[f * 2] = s
+            block.samples[f * 2 + 1] = s
+            inputEnergy += s * s * 2.0
+        }
+        val inputRms = sqrt(inputEnergy / block.sampleCount)
+
+        chain.process(block)
+
+        var outputEnergy = 0.0
+        for (i in 0 until block.sampleCount) {
+            assertTrue(block.samples[i].isFinite())
+            outputEnergy += block.samples[i] * block.samples[i]
+        }
+        val outputRms = sqrt(outputEnergy / block.sampleCount)
+        assertTrue(outputRms > inputRms * 1.2, "6 dB Bass Boost at 60 Hz should raise RMS ($outputRms vs $inputRms)")
+
+        chain.applyProfile(EqProfile(enabled = false, bassBoostDb = 0f, spatialRoomEnabled = false))
+        assertTrue(chain.isBitExactBypass, "Resetting Bass Boost & Spatial Room must restore bit-exact bypass")
+
+        val bypassBlock = AudioBlock(256)
+        bypassBlock.prepare(frameCount = 64, channelCount = 2, sampleRateHz = 48000)
+        for (i in 0 until bypassBlock.sampleCount) {
+            bypassBlock.samples[i] = sin(2.0 * PI * 440.0 * i / 48000.0).toFloat() * 0.4f
+        }
+        val snapshot = bypassBlock.samples.copyOf(bypassBlock.sampleCount)
+        chain.process(bypassBlock)
+        for (i in 0 until bypassBlock.sampleCount) {
+            assertEquals(snapshot[i], bypassBlock.samples[i], "Sample $i must remain bit-identical after returning to bypass")
+        }
+    }
+
+    @Test
+    fun spatialRoomProducesCrossfeedAndDisablesBypass() {
+        val chain = DspChain()
+        chain.configure(48000, 2)
+        chain.applyProfile(EqProfile(enabled = false, spatialRoomEnabled = true, limiterEnabled = false))
+        assertFalse(chain.isBitExactBypass, "Spatial Room must disable bit-exact bypass")
+
+        val block = AudioBlock(2048)
+        block.prepare(frameCount = 512, channelCount = 2, sampleRateHz = 48000)
+        for (f in 0 until 512) {
+            block.samples[f * 2] = if (f < 32) 0.5f else 0f
+            block.samples[f * 2 + 1] = 0f
+        }
+
+        chain.process(block)
+
+        var maxRight = 0f
+        for (f in 0 until 512) {
+            maxRight = maxOf(maxRight, abs(block.samples[f * 2 + 1]))
+        }
+        assertTrue(maxRight > 0.001f, "Spatial Room crossfeed should send energy to right channel, maxRight=$maxRight")
+    }
 }

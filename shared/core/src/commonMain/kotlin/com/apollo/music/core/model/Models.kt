@@ -147,7 +147,9 @@ data class EqProfile(
     val replayGainEnabled: Boolean = false,
     val limiterEnabled: Boolean = true,
     val stereoWidthPct: Float = 100f, // 0% mono .. 100% neutral/bypass .. 200% wide
-    val balance: Float = 0f           // -1.0 left .. 0.0 center .. +1.0 right
+    val balance: Float = 0f,          // -1.0 left .. 0.0 center .. +1.0 right
+    val bassBoostDb: Float = 0f,      // 0..12 dB 75 Hz low-shelf bass boost
+    val spatialRoomEnabled: Boolean = false
 ) {
     companion object {
         val BAND_FREQUENCIES_HZ = floatArrayOf(
