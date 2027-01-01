@@ -1,0 +1,309 @@
+package com.apollo.music.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.apollo.music.core.model.PinnedItem
+import com.apollo.music.core.model.Playlist
+import com.apollo.music.core.model.Track
+import com.apollo.music.ui.components.ArtworkThumbnail
+import com.apollo.music.ui.theme.ApolloColors
+import com.apollo.music.ui.theme.formatDuration
+import com.apollo.music.ui.theme.trackAccentColors
+
+@Composable
+fun HomeScreen(
+    tracks: List<Track>,
+    pins: List<PinnedItem>,
+    smartMixes: List<Playlist>,
+    currentTrackId: String?,
+    isScanning: Boolean,
+    onPlayTrack: (List<Track>, Int) -> Unit,
+    onPlayMix: (Playlist) -> Unit,
+    onToggleLike: (String) -> Unit,
+    onTogglePin: (Track) -> Unit,
+    onRescan: () -> Unit,
+    onAddFolder: () -> Unit,
+    bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = 20.dp,
+            bottom = bottomPadding.calculateBottomPadding()
+        ),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        // Header
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "APOLLO",
+                        fontSize = 11.sp,
+                        letterSpacing = 3.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ApolloColors.SolarGold
+                    )
+                    Text(
+                        text = "God of Music",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = ApolloColors.TextPrimary
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = onAddFolder) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = "Add Folder", tint = ApolloColors.TextPrimary)
+                    }
+                    IconButton(onClick = onRescan, enabled = !isScanning) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Rescan", tint = ApolloColors.SolarGold)
+                    }
+                }
+            }
+        }
+
+        // Spotify-style 2-column Quick Resume Grid
+        if (tracks.isNotEmpty()) {
+            item {
+                val quickTracks = tracks.take(4)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    quickTracks.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { track ->
+                                val idx = tracks.indexOf(track)
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(ApolloColors.GlassTint)
+                                        .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(12.dp))
+                                        .clickable { onPlayTrack(tracks, idx) }
+                                        .padding(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ArtworkThumbnail(track.artworkUri, track.album, size = 46.dp, cornerRadius = 8.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = track.title,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (track.id == currentTrackId) ApolloColors.SolarGold else ApolloColors.TextPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Apple Music-style Pins Shelf
+        if (pins.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.PushPin, contentDescription = null, tint = ApolloColors.SolarGold, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "Pinned",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = ApolloColors.TextPrimary
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(pins, key = { it.id }) { pin ->
+                            Column(
+                                modifier = Modifier
+                                    .width(124.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(ApolloColors.GlassTint)
+                                    .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        val idx = tracks.indexOfFirst { it.id == pin.targetId }
+                                        if (idx >= 0) onPlayTrack(tracks, idx)
+                                    }
+                                    .padding(10.dp)
+                            ) {
+                                ArtworkThumbnail(pin.artworkUri, pin.title, size = 104.dp, cornerRadius = 10.dp)
+                                Spacer(Modifier.height(8.dp))
+                                Text(pin.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ApolloColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(pin.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ApolloColors.TextSecondary, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Symfonium-style Smart Mixes
+        if (smartMixes.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ApolloColors.SolarGold, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "Smart Mixes",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = ApolloColors.TextPrimary
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(smartMixes, key = { it.id }) { mix ->
+                            val (c1, c2) = trackAccentColors(mix.name)
+                            Box(
+                                modifier = Modifier
+                                    .width(176.dp)
+                                    .height(104.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(listOf(c1.copy(alpha = 0.7f), c2.copy(alpha = 0.9f))))
+                                    .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(16.dp))
+                                    .clickable { onPlayMix(mix) }
+                                    .padding(14.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(mix.name, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp, maxLines = 1)
+                                    Text(mix.description, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // All / Recent Tracks
+        item {
+            Text(
+                text = "Your Tracks (${tracks.size})",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = ApolloColors.TextPrimary
+            )
+        }
+        itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
+            TrackRow(
+                track = track,
+                isActive = track.id == currentTrackId,
+                onClick = { onPlayTrack(tracks, idx) },
+                onToggleLike = { onToggleLike(track.id) },
+                onTogglePin = { onTogglePin(track) }
+            )
+        }
+    }
+}
+
+@Composable
+fun TrackRow(
+    track: Track,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    onToggleLike: () -> Unit,
+    onTogglePin: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isActive) ApolloColors.SolarGold.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ArtworkThumbnail(track.artworkUri, track.album, size = 48.dp, cornerRadius = 10.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (isActive) ApolloColors.SolarGold else ApolloColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${track.artist} · ${track.album}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ApolloColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (track.quality.isLossless) {
+                    Text(
+                        text = track.quality.codec,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ApolloColors.LosslessMint
+                    )
+                }
+            }
+        }
+        Text(
+            text = formatDuration(track.durationMs),
+            fontSize = 12.sp,
+            color = ApolloColors.TextSecondary,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        )
+        IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Rounded.PushPin, contentDescription = "Pin", tint = ApolloColors.TextSecondary, modifier = Modifier.size(16.dp))
+        }
+        IconButton(onClick = onToggleLike, modifier = Modifier.size(34.dp)) {
+            Icon(
+                imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = "Like",
+                tint = if (track.isLiked) ApolloColors.SolarEmber else ApolloColors.TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}

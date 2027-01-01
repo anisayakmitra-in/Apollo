@@ -1,0 +1,101 @@
+package com.apollo.music.core.dsp
+
+import com.apollo.music.core.model.EqProfile
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class DspChainTest {
+
+    @Test
+    fun bitExactBypassLeavesSamplesIdentical() {
+        val chain = DspChain()
+        chain.applyProfile(EqProfile(enabled = false, replayGainEnabled = false))
+        assertTrue(chain.isBitExactBypass)
+
+        val block = AudioBlock(256)
+        block.prepare(frameCount = 64, channelCount = 2, sampleRateHz = 44100)
+        for (i in 0 until block.sampleCount) {
+            block.samples[i] = sin(2.0 * PI * 440.0 * i / 44100.0).toFloat() * 0.5f
+        }
+        val snapshot = block.samples.copyOf(block.sampleCount)
+
+        chain.process(block)
+
+        for (i in 0 until block.sampleCount) {
+            assertEquals(snapshot[i], block.samples[i], "Sample $i must be bit-identical in bypass")
+        }
+    }
+
+    @Test
+    fun eqBoostsTargetBandAndLimiterPreventsClipping() {
+        val chain = DspChain()
+        val boostedProfile = EqProfile(
+            enabled = true,
+            preampDb = 6.0f,
+            bandGainsDb = listOf(12f, 12f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+            limiterEnabled = true
+        )
+        chain.applyProfile(boostedProfile)
+        chain.configure(44100, 2)
+        assertFalse(chain.isBitExactBypass)
+
+        val block = AudioBlock(2048)
+        block.prepare(frameCount = 1024, channelCount = 2, sampleRateHz = 44100)
+        for (f in 0 until 1024) {
+            val s = sin(2.0 * PI * 62.0 * f / 44100.0).toFloat() * 0.6f
+            block.samples[f * 2] = s
+            block.samples[f * 2 + 1] = s
+        }
+
+        chain.process(block)
+
+        var maxPeak = 0f
+        for (i in 0 until block.sampleCount) {
+            assertTrue(block.samples[i].isFinite())
+            maxPeak = maxOf(maxPeak, abs(block.samples[i]))
+        }
+        assertTrue(maxPeak <= 1.0f, "Peak limiter must keep output <= 1.0, was $maxPeak")
+        assertTrue(maxPeak > 0.7f, "Boosted bass should increase output amplitude, was $maxPeak")
+    }
+
+    @Test
+    fun equalPowerCrossfadePreservesEnergy() {
+        for (step in 0..10) {
+            val p = step / 10f
+            val gains = CrossfadeMath.equalPower(p)
+            val energy = gains.outgoing * gains.outgoing + gains.incoming * gains.incoming
+            assertTrue(abs(energy - 1.0f) < 1e-4f, "Energy at $p was $energy")
+        }
+        val mid = CrossfadeMath.equalPower(0.5f)
+        val expected = (1.0 / sqrt(2.0)).toFloat()
+        assertTrue(abs(mid.outgoing - expected) < 1e-4f)
+        assertTrue(abs(mid.incoming - expected) < 1e-4f)
+    }
+
+    @Test
+    fun pcm16RoundTripPreservesSignal() {
+        val original = ByteArray(16)
+        val testValues = shortArrayOf(0, 16384, -16384, 32767, -32768, 1234, -4321, 512)
+        for (i in testValues.indices) {
+            original[i * 2] = (testValues[i].toInt() and 0xFF).toByte()
+            original[i * 2 + 1] = ((testValues[i].toInt() shr 8) and 0xFF).toByte()
+        }
+        val block = AudioBlock(16)
+        block.decodePcm16Le(original, 0, original.size, channelCount = 2, sampleRateHz = 44100)
+        val encoded = ByteArray(16)
+        val written = block.encodePcm16Le(encoded)
+        assertEquals(16, written)
+        for (i in testValues.indices) {
+            val lo = encoded[i * 2].toInt() and 0xFF
+            val hi = encoded[i * 2 + 1].toInt()
+            val decoded = ((hi shl 8) or lo).toShort()
+            assertTrue(abs(decoded - testValues[i]) <= 1, "PCM16 round-trip diff > 1 at $i")
+        }
+    }
+}

@@ -1,0 +1,214 @@
+package com.apollo.music.ui.state
+
+import com.apollo.music.core.lyrics.ParsedLyrics
+import com.apollo.music.core.model.AudioEngine
+import com.apollo.music.core.model.AudioQualityInfo
+import com.apollo.music.core.model.CrossfadeConfig
+import com.apollo.music.core.model.EqProfile
+import com.apollo.music.core.model.PinType
+import com.apollo.music.core.model.PinnedItem
+import com.apollo.music.core.model.PlaybackState
+import com.apollo.music.core.model.Playlist
+import com.apollo.music.core.model.Track
+import com.apollo.music.data.lyrics.LyricsRepository
+import com.apollo.music.data.repository.LibraryRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class NavTab(val label: String) {
+    HOME("Home"),
+    LIBRARY("Library"),
+    SEARCH("Search"),
+    DSP("Audio & EQ")
+}
+
+enum class InspectorTab {
+    NONE, LYRICS, QUEUE
+}
+
+/**
+ * Shared reactive controller connecting AudioEngine, LibraryRepository, and LyricsRepository.
+ * Automatically swaps Poweramp-style per-device EQ profiles whenever the active audio device changes.
+ */
+class ApolloController(
+    val engine: AudioEngine,
+    val library: LibraryRepository,
+    val lyricsRepository: LyricsRepository,
+    private val onPickFolder: (() -> Unit)? = null
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val playbackState: StateFlow<PlaybackState> = engine.state
+
+    val tracks: StateFlow<List<Track>> = library.tracks
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val pins: StateFlow<List<PinnedItem>> = library.pins
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val smartMixes: StateFlow<List<Playlist>> = library.smartMixes
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private val _selectedTab = MutableStateFlow(NavTab.HOME)
+    val selectedTab: StateFlow<NavTab> = _selectedTab.asStateFlow()
+
+    private val _isNowPlayingExpanded = MutableStateFlow(false)
+    val isNowPlayingExpanded: StateFlow<Boolean> = _isNowPlayingExpanded.asStateFlow()
+
+    private val _inspectorTab = MutableStateFlow(InspectorTab.LYRICS)
+    val inspectorTab: StateFlow<InspectorTab> = _inspectorTab.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _currentLyrics = MutableStateFlow<ParsedLyrics?>(null)
+    val currentLyrics: StateFlow<ParsedLyrics?> = _currentLyrics.asStateFlow()
+
+    private val _isScanning = MutableStateFlow(false)
+    val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    init {
+        // Auto-load saved EQ profile whenever output device changes (Poweramp-style)
+        scope.launch {
+            playbackState
+                .distinctUntilChangedBy { it.activeDevice.key }
+                .collect { st ->
+                    val saved = library.getOrCreateEqProfile(st.activeDevice)
+                    engine.applyEqProfile(saved)
+                }
+        }
+
+        // Auto-load lyrics & record play whenever current track changes
+        scope.launch {
+            playbackState
+                .distinctUntilChangedBy { it.currentTrack?.id }
+                .collect { st ->
+                    val track = st.currentTrack
+                    if (track == null) {
+                        _currentLyrics.value = null
+                    } else {
+                        library.recordPlay(track.id)
+                        _currentLyrics.value = lyricsRepository.getLyrics(track)
+                    }
+                }
+        }
+
+        // Initial scan + fallback sample showcase if library is empty
+        scope.launch {
+            val found = library.scanAllSources()
+            if (found == 0) {
+                library.seedDemoTracksIfEmpty(sampleShowcaseTracks())
+            }
+        }
+    }
+
+    fun selectTab(tab: NavTab) {
+        _selectedTab.value = tab
+    }
+
+    fun setNowPlayingExpanded(expanded: Boolean) {
+        _isNowPlayingExpanded.value = expanded
+    }
+
+    fun toggleInspector(tab: InspectorTab) {
+        _inspectorTab.value = if (_inspectorTab.value == tab) InspectorTab.NONE else tab
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun rescanLibrary() {
+        scope.launch {
+            _isScanning.value = true
+            runCatching { library.scanAllSources() }
+            _isScanning.value = false
+        }
+    }
+
+    fun triggerAddFolder() {
+        onPickFolder?.invoke() ?: rescanLibrary()
+    }
+
+    fun playTrackFromList(list: List<Track>, index: Int) {
+        engine.playQueue(list, index)
+    }
+
+    fun playPlaylist(playlist: Playlist) {
+        val byId = tracks.value.associateBy { it.id }
+        val resolved = playlist.trackIds.mapNotNull { byId[it] }
+        if (resolved.isNotEmpty()) {
+            engine.playQueue(resolved, 0)
+        }
+    }
+
+    fun toggleLike(trackId: String) {
+        scope.launch { library.toggleLike(trackId) }
+    }
+
+    fun togglePinTrack(track: Track) {
+        scope.launch {
+            library.togglePin(
+                type = PinType.TRACK,
+                targetId = track.id,
+                title = track.title,
+                subtitle = track.artist,
+                artworkUri = track.artworkUri
+            )
+        }
+    }
+
+    fun updateEqProfile(profile: EqProfile) {
+        engine.applyEqProfile(profile)
+        scope.launch { library.saveEqProfile(profile) }
+    }
+
+    fun updateCrossfade(config: CrossfadeConfig) {
+        engine.setCrossfade(config)
+    }
+
+    private fun sampleShowcaseTracks(): List<Track> = listOf(
+        Track(
+            id = "demo:1",
+            title = "Wings of Wax",
+            artist = "Solaris Collective",
+            album = "Too Close to the Sun",
+            durationMs = 234_000L,
+            uri = "demo://wings_of_wax",
+            quality = AudioQualityInfo("FLAC", bitDepth = 24, sampleRateHz = 96000, isLossless = true),
+            folderPath = "Music/Lossless",
+            dateAddedEpochMs = System.currentTimeMillis() - 10_000L,
+            isLiked = true
+        ),
+        Track(
+            id = "demo:2",
+            title = "Aegean Horizon",
+            artist = "Kestrel & Drift",
+            album = "Nocturne Glass",
+            durationMs = 212_000L,
+            uri = "demo://aegean_horizon",
+            quality = AudioQualityInfo("FLAC", bitDepth = 16, sampleRateHz = 44100, isLossless = true),
+            folderPath = "Music/Lossless",
+            dateAddedEpochMs = System.currentTimeMillis() - 20_000L
+        ),
+        Track(
+            id = "demo:3",
+            title = "Obsidian Rain",
+            artist = "Nyx Architecture",
+            album = "Midnight DSP",
+            durationMs = 198_000L,
+            uri = "demo://obsidian_rain",
+            quality = AudioQualityInfo("OPUS", bitrateKbps = 320, isLossless = false),
+            folderPath = "Music/Electronic",
+            dateAddedEpochMs = System.currentTimeMillis() - 30_000L
+        )
+    )
+}

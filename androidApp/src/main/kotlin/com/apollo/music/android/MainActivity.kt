@@ -1,0 +1,72 @@
+package com.apollo.music.android
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.apollo.music.android.audio.AndroidDualDeckEngine
+import com.apollo.music.data.db.createAndroidDatabase
+import com.apollo.music.data.lyrics.LyricsRepository
+import com.apollo.music.data.repository.LibraryRepository
+import com.apollo.music.data.source.AndroidLocalMediaSource
+import com.apollo.music.data.source.MusicSourceRegistry
+import com.apollo.music.ui.ApolloApp
+import com.apollo.music.ui.state.ApolloController
+
+class MainActivity : ComponentActivity() {
+    private lateinit var engine: AndroidDualDeckEngine
+    private lateinit var controller: ApolloController
+
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            controller.rescanLibrary()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val db = createAndroidDatabase(applicationContext)
+        val registry = MusicSourceRegistry().apply {
+            register(AndroidLocalMediaSource(applicationContext))
+        }
+        val libraryRepo = LibraryRepository(db, registry)
+        val lyricsRepo = LyricsRepository(db.lyricsCacheDao(), registry)
+        engine = AndroidDualDeckEngine(applicationContext)
+        controller = ApolloController(
+            engine = engine,
+            library = libraryRepo,
+            lyricsRepository = lyricsRepo
+        )
+
+        requestAudioPermissionIfNeeded()
+
+        setContent {
+            ApolloApp(controller = controller)
+        }
+    }
+
+    private fun requestAudioPermissionIfNeeded() {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+            audioPermissionLauncher.launch(permission)
+        }
+    }
+
+    override fun onDestroy() {
+        engine.release()
+        super.onDestroy()
+    }
+}
