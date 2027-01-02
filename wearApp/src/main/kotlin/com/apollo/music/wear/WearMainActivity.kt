@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,12 +47,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,8 +141,17 @@ private fun ApolloWearScreen(initialTracks: List<Track>) {
 
     var trackIdx by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(false) }
-    var eqEnabled by remember { mutableStateOf(true) }
+    var eqModeIdx by remember { mutableIntStateOf(0) }
+    val eqLabels = listOf("Flat", "Bass+", "Vocal")
+    var rotarySeekMode by remember { mutableStateOf(false) }
+    var volumePct by remember { mutableIntStateOf(80) }
     var positionMs by remember { mutableLongStateOf(0L) }
+    val haptics = LocalHapticFeedback.current
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     val track = tracks[trackIdx]
     val isPlayableLocal = track.uri.startsWith("content://") || track.uri.startsWith("file://") || track.uri.startsWith("http")
@@ -177,7 +192,22 @@ private fun ApolloWearScreen(initialTracks: List<Track>) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onRotaryScrollEvent { ev ->
+                val dir = if (ev.verticalScrollPixels >= 0f) 1 else -1
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (rotarySeekMode) {
+                    val nextPos = (positionMs + dir * 5_000L).coerceIn(0L, track.durationMs.coerceAtLeast(1_000L))
+                    positionMs = nextPos
+                    if (isPlayableLocal) player.seekTo(nextPos)
+                } else {
+                    volumePct = (volumePct + dir * 4).coerceIn(0, 100)
+                    player.volume = volumePct / 100f
+                }
+                true
+            },
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
@@ -205,19 +235,28 @@ private fun ApolloWearScreen(initialTracks: List<Track>) {
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
             Text(
-                text = if (initialTracks.isNotEmpty()) "APOLLO WEAR · ${initialTracks.size}" else "APOLLO WEAR",
-                fontSize = 9.sp,
-                letterSpacing = 2.sp,
+                text = "APOLLO · ${if (rotarySeekMode) "CROWN SEEK" else "VOL $volumePct%"} · EQ:${eqLabels[eqModeIdx]}",
+                fontSize = 8.sp,
+                letterSpacing = 1.sp,
                 fontWeight = FontWeight.Bold,
-                color = accent
+                color = accent,
+                maxLines = 1,
+                modifier = Modifier.clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    eqModeIdx = (eqModeIdx + 1) % eqLabels.size
+                }
             )
 
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(accent, Color(0xFF7C2D12))))
                     .border(1.5.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        rotarySeekMode = !rotarySeekMode
+                    }
                     .graphicsLayer { rotationZ = if (isPlaying) angle else 0f },
                 contentAlignment = Alignment.Center
             ) {
@@ -248,6 +287,7 @@ private fun ApolloWearScreen(initialTracks: List<Track>) {
             ) {
                 IconButton(
                     onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         trackIdx = (trackIdx - 1 + tracks.size) % tracks.size
                         positionMs = 0L
                     },
@@ -260,7 +300,10 @@ private fun ApolloWearScreen(initialTracks: List<Track>) {
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(accent)
-                        .clickable { isPlaying = !isPlaying },
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isPlaying = !isPlaying
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -272,6 +315,7 @@ private fun ApolloWearScreen(initialTracks: List<Track>) {
                 }
                 IconButton(
                     onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         trackIdx = (trackIdx + 1) % tracks.size
                         positionMs = 0L
                     },
@@ -281,22 +325,26 @@ private fun ApolloWearScreen(initialTracks: List<Track>) {
                 }
             }
 
+            val eqActive = eqModeIdx != 0
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (eqEnabled) accent.copy(alpha = 0.2f) else Color(0xFF18181F))
-                    .border(1.dp, if (eqEnabled) accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                    .clickable { eqEnabled = !eqEnabled }
+                    .background(if (eqActive) accent.copy(alpha = 0.2f) else Color(0xFF18181F))
+                    .border(1.dp, if (eqActive) accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        eqModeIdx = (eqModeIdx + 1) % eqLabels.size
+                    }
                     .padding(horizontal = 10.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = if (eqEnabled) accent else Color.Gray, modifier = Modifier.size(12.dp))
+                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = if (eqActive) accent else Color.Gray, modifier = Modifier.size(12.dp))
                 Text(
-                    text = if (eqEnabled) "EQ ON" else "BYPASS",
+                    text = "EQ: ${eqLabels[eqModeIdx].uppercase()}",
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (eqEnabled) accent else Color.Gray
+                    color = if (eqActive) accent else Color.Gray
                 )
             }
         }

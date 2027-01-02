@@ -2,6 +2,7 @@ package com.apollo.music.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,14 +50,34 @@ private enum class LibraryFilter(val label: String) {
 @Composable
 fun LibraryScreen(
     tracks: List<Track>,
+    customSmartPlaylists: List<com.apollo.music.core.model.Playlist> = emptyList(),
+    listeningDnaReport: com.apollo.music.data.analytics.ListeningDnaReport? = null,
     currentTrackId: String?,
     onPlayTrack: (List<Track>, Int) -> Unit,
+    onPlayPlaylist: (com.apollo.music.core.model.Playlist) -> Unit = {},
+    onCreateSmartRulePlaylist: (com.apollo.music.data.mix.SmartPlaylistRule) -> Unit = {},
     onToggleLike: (String) -> Unit,
     onTogglePin: (Track) -> Unit,
     onOpenArtist: (String) -> Unit = {},
     bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
 ) {
     var filter by remember { mutableStateOf(LibraryFilter.ALL) }
+    var showStatsModal by remember { mutableStateOf(false) }
+    var showSmartBuilder by remember { mutableStateOf(false) }
+
+    if (showStatsModal && listeningDnaReport != null) {
+        com.apollo.music.ui.components.ListeningStatsModal(
+            report = listeningDnaReport,
+            onDismiss = { showStatsModal = false }
+        )
+    }
+    if (showSmartBuilder) {
+        com.apollo.music.ui.components.SmartPlaylistBuilderModal(
+            onCreateRule = onCreateSmartRulePlaylist,
+            onDismiss = { showSmartBuilder = false }
+        )
+    }
+
     val filtered = remember(tracks, filter) {
         when (filter) {
             LibraryFilter.ALL -> tracks
@@ -73,7 +94,7 @@ fun LibraryScreen(
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = ApolloColors.TextPrimary
         )
-        // metallic Apollo Listener Experience card
+        // metallic Apollo Listener Experience card (tap for Listening DNA)
         val totalPlays = remember(tracks) { tracks.sumOf { it.playCount } }
         val totalMinutes = remember(tracks) { (tracks.sumOf { it.durationMs * it.playCount.coerceAtLeast(1) } / 60_000L).coerceAtLeast(1L) }
         Box(
@@ -87,11 +108,12 @@ fun LibraryScreen(
                     )
                 )
                 .border(1.dp, ApolloColors.GlassBorder, RoundedCornerShape(18.dp))
+                .clickable { showStatsModal = true }
                 .padding(16.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "YOUR LISTENING EXPERIENCE",
+                    text = "YOUR LISTENING EXPERIENCE · TAP FOR DNA",
                     fontSize = 10.sp,
                     letterSpacing = 2.sp,
                     color = ApolloColors.TextSecondary,
@@ -114,6 +136,28 @@ fun LibraryScreen(
             modifier = Modifier.padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { showSmartBuilder = true },
+                    label = { Text("+ Smart Rule Mix") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = ApolloColors.SolarGold.copy(alpha = 0.16f),
+                        labelColor = ApolloColors.SolarGold
+                    )
+                )
+            }
+            items(customSmartPlaylists) { pl ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onPlayPlaylist(pl) },
+                    label = { Text("${pl.name} (${pl.trackIds.size})") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = ApolloColors.LosslessMint.copy(alpha = 0.16f),
+                        labelColor = ApolloColors.LosslessMint
+                    )
+                )
+            }
             items(LibraryFilter.entries) { item ->
                 FilterChip(
                     selected = filter == item,

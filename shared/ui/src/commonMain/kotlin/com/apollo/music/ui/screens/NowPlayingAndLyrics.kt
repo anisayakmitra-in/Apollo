@@ -124,7 +124,13 @@ fun NowPlayingOverlay(
     onRemoveQueueIndex: (Int) -> Unit = {},
     onSetSleepTimer: (Long?) -> Unit = {},
     onSetPlaybackSpeed: (Float) -> Unit = {},
-    onArtistClick: (String) -> Unit = {}
+    onArtistClick: (String) -> Unit = {},
+    loopRange: com.apollo.music.core.model.PlaybackLoopRange? = null,
+    loopStartMs: Long? = null,
+    onToggleLoopPoint: () -> Unit = {},
+    onNudgeLyricOffset: (Long) -> Unit = {},
+    onResetLyricOffset: () -> Unit = {},
+    onLoopLyricPhrase: (Long, Long) -> Unit = { _, _ -> }
 ) {
     val track = state.currentTrack ?: return
     var mode by remember { mutableStateOf(NowPlayingMode.ARTWORK) }
@@ -262,7 +268,10 @@ fun NowPlayingOverlay(
                             positionMs = state.positionMs,
                             lyricsStyle = customization.lyricsStyle,
                             blurUnfocused = customization.blurUnfocusedLyrics,
-                            onSeek = onSeek
+                            onSeek = onSeek,
+                            onNudgeOffset = onNudgeLyricOffset,
+                            onResetOffset = onResetLyricOffset,
+                            onLoopPhrase = onLoopLyricPhrase
                         )
                     }
                     NowPlayingMode.QUEUE -> {
@@ -516,6 +525,25 @@ fun NowPlayingOverlay(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Text(
+                    text = when {
+                        loopRange != null -> "A↔B"
+                        loopStartMs != null -> "A…"
+                        else -> "A-B"
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (loopRange != null || loopStartMs != null) Color.Black else Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (loopRange != null) ApolloColors.LosslessMint
+                            else if (loopStartMs != null) ApolloColors.SolarGold
+                            else Color.White.copy(alpha = 0.09f)
+                        )
+                        .clickable { onToggleLoopPoint() }
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                )
                 IconButton(onClick = {
                     activeUtility = if (activeUtility == UtilityDrawer.SLEEP) UtilityDrawer.NONE else UtilityDrawer.SLEEP
                 }) {
@@ -804,6 +832,9 @@ fun SyncedLyricsPanel(
     lyricsStyle: LyricsStyle = LyricsStyle.DYNAMIC,
     blurUnfocused: Boolean = true,
     onSeek: (Long) -> Unit,
+    onNudgeOffset: (Long) -> Unit = {},
+    onResetOffset: () -> Unit = {},
+    onLoopPhrase: (Long, Long) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     if (lyrics == null || lyrics.lines.isEmpty()) {
@@ -826,10 +857,45 @@ fun SyncedLyricsPanel(
         }
     }
 
+    Column(modifier = modifier.fillMaxSize()) {
+        if (lyrics.isSynced) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "-0.25s",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ApolloColors.SolarGold,
+                    modifier = Modifier.clickable { onNudgeOffset(-250L) }.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = "Sync ${if (lyrics.offsetMs >= 0) "+" else ""}${lyrics.offsetMs}ms · Reset",
+                    fontSize = 10.sp,
+                    color = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.clickable { onResetOffset() }
+                )
+                Text(
+                    text = "+0.25s",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ApolloColors.SolarGold,
+                    modifier = Modifier.clickable { onNudgeOffset(250L) }.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 32.dp, horizontal = 12.dp),
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(vertical = 24.dp, horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(if (lyricsStyle == LyricsStyle.CLASSIC) 14.dp else 20.dp)
     ) {
         itemsIndexed(lyrics.lines) { idx, line ->
@@ -907,6 +973,7 @@ fun SyncedLyricsPanel(
                 )
             }
         }
+    }
     }
 }
 

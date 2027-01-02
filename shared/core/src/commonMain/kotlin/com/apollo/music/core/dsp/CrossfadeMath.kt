@@ -4,6 +4,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+enum class CrossfadeCurve {
+    EQUAL_POWER,
+    LOGARITHMIC
+}
+
 /**
  * Equal-power crossfade and micro-fade curves.
  */

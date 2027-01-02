@@ -140,7 +140,8 @@ data class AudioOutputConfig(
     val preferredCodec: PreferredCodec = PreferredCodec.AUTO,
     val targetSampleRate: TargetSampleRate = TargetSampleRate.NATIVE,
     val pipelineMode: AudioPipelineMode = AudioPipelineMode.FLOAT32_DSP,
-    val safeVolumeGuardEnabled: Boolean = true
+    val safeVolumeGuardEnabled: Boolean = true,
+    val skipSilenceEnabled: Boolean = false
 )
 
 @Serializable
@@ -226,6 +227,19 @@ data class PlayerCustomizationConfig(
 )
 
 @Serializable
+enum class CrossfeedMode(
+    val label: String,
+    val feedLevel: Float,
+    val delayUs: Float,
+    val cutoffHz: Float
+) {
+    OFF("Off", 0f, 0f, 20000f),
+    NATURAL("Natural", 0.28f, 300f, 700f),
+    STUDIO_NEARFIELD("Studio Nearfield", 0.36f, 240f, 850f),
+    WIDE_STAGE("Wide Stage", 0.20f, 420f, 620f)
+}
+
+@Serializable
 data class EqProfile(
     val deviceKey: String = "default",
     val deviceName: String = "Default Output",
@@ -238,7 +252,8 @@ data class EqProfile(
     val stereoWidthPct: Float = 100f, // 0% mono .. 100% neutral/bypass .. 200% wide
     val balance: Float = 0f,          // -1.0 left .. 0.0 center .. +1.0 right
     val bassBoostDb: Float = 0f,      // 0..12 dB 75 Hz low-shelf bass boost
-    val spatialRoomEnabled: Boolean = false
+    val spatialRoomEnabled: Boolean = false,
+    val crossfeedMode: CrossfeedMode = CrossfeedMode.OFF
 ) {
     companion object {
         val BAND_FREQUENCIES_HZ = floatArrayOf(

@@ -167,4 +167,25 @@ object LrcParser {
         }
         return minutes * 60_000L + seconds * 1_000L + millis
     }
+
+    fun applyOffset(lines: List<LyricLine>, offsetMs: Long): List<LyricLine> =
+        lines.map { line ->
+            val shiftedStart = (line.startTimeMs + offsetMs).coerceAtLeast(0L)
+            val shiftedWords = line.words.map { w ->
+                w.copy(startTimeMs = (w.startTimeMs + offsetMs).coerceAtLeast(0L))
+            }
+            line.copy(startTimeMs = shiftedStart, words = shiftedWords)
+        }
+
+    fun serialize(lines: List<LyricLine>): String =
+        lines.joinToString("\n") { line ->
+            val totalMs = line.startTimeMs.coerceAtLeast(0L)
+            val min = totalMs / 60_000L
+            val sec = (totalMs % 60_000L) / 1_000L
+            val cs = (totalMs % 1_000L) / 10L
+            val mm = min.toString().padStart(2, '0')
+            val ss = sec.toString().padStart(2, '0')
+            val cc = cs.toString().padStart(2, '0')
+            "[$mm:$ss.$cc]${line.text}"
+        }
 }

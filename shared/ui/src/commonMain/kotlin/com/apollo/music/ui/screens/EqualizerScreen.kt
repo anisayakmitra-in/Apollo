@@ -64,6 +64,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apollo.music.core.dsp.AbSlot
+import com.apollo.music.core.dsp.AbTrialState
+import com.apollo.music.core.dsp.AudioTelemetrySnapshot
 import com.apollo.music.core.dsp.EqPresetCodec
 import com.apollo.music.core.dsp.ParametricBand
 import com.apollo.music.core.dsp.ShareableEqPreset
@@ -71,6 +74,7 @@ import com.apollo.music.core.model.ApolloAppearance
 import com.apollo.music.core.model.AudioOutputConfig
 import com.apollo.music.core.model.AudioPipelineMode
 import com.apollo.music.core.model.CrossfadeConfig
+import com.apollo.music.core.model.CrossfeedMode
 import com.apollo.music.core.model.EqProfile
 import com.apollo.music.core.model.PlaybackState
 import com.apollo.music.core.model.PreferredCodec
@@ -78,7 +82,9 @@ import com.apollo.music.core.model.TargetSampleRate
 import com.apollo.music.core.model.Track
 import com.apollo.music.data.converter.ConversionFormat
 import com.apollo.music.data.converter.ConversionQuality
+import com.apollo.music.ui.components.AbTestModal
 import com.apollo.music.ui.components.EqResponseCurveCanvas
+import com.apollo.music.ui.components.SpectrumMeterCard
 import com.apollo.music.ui.theme.ApolloColors
 import com.apollo.music.ui.theme.LocalApolloTokens
 import kotlin.math.PI
@@ -101,8 +107,8 @@ private enum class PresetFilter(val label: String) {
 
 /**
  * Apollo Audio Lab & Studio — 3 Dedicated Sub-Pages:
- * 1. Equalizer: 15-Band ISO Precision EQ + Live Response Curve + Bass Boost + Spatial Room
- * 2. Dynamics & DAC: Rotary Volume/Balance/Width Knobs + Ear-Safe DAC Guard + 32-bit/768 kHz Output + Converter
+ * 1. Equalizer: 64-Band FFT Telemetry + 15-Band ISO Precision EQ + Bass Boost + Spatial Room
+ * 2. Dynamics & DAC: Rotary Volume/Balance/Width Knobs + Binaural Crossfeed + Per-Device Auto-Bind + Blind A/B + 32-bit/768 kHz Output
  * 3. AutoEQ & Share: Hardware Auto-Match + Searchable AutoEQ Bank with Mini Curve Previews + 1-Tap Copy/Import
  */
 @Composable
@@ -111,18 +117,36 @@ fun EqualizerScreen(
     appearance: ApolloAppearance,
     outputConfig: AudioOutputConfig,
     conversionStatus: String?,
+    telemetry: AudioTelemetrySnapshot = AudioTelemetrySnapshot(),
+    abState: AbTrialState = AbTrialState(),
+    boundDeviceMessage: String? = null,
     onSelectAppearance: (ApolloAppearance) -> Unit,
     onUpdateOutputConfig: (AudioOutputConfig) -> Unit,
     onUpdateEq: (EqProfile) -> Unit,
     onUpdateCrossfade: (CrossfadeConfig) -> Unit,
     onVolumeChange: (Float) -> Unit = {},
     onConvertTrack: (Track, ConversionFormat, ConversionQuality) -> Unit,
+    onBindCurrentDevice: () -> Unit = {},
+    onStartAbTrial: () -> Unit = {},
+    onSwitchAbSlot: (AbSlot) -> Unit = {},
+    onVoteAbSlot: (AbSlot) -> Unit = {},
+    onStopAbTrial: () -> Unit = {},
     bottomPadding: PaddingValues = PaddingValues(bottom = 140.dp)
 ) {
     val tokens = LocalApolloTokens.current
     val eq = state.activeEqProfile
     val cf = state.crossfadeConfig
     var activeTab by remember { mutableStateOf(AudioLabTab.EQ) }
+
+    if (abState.isActive) {
+        AbTestModal(
+            state = abState,
+            onSwitchSlot = onSwitchAbSlot,
+            onVote = onVoteAbSlot,
+            onNextTrial = onStartAbTrial,
+            onDismiss = onStopAbTrial
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -211,6 +235,9 @@ fun EqualizerScreen(
 
         when (activeTab) {
             AudioLabTab.EQ -> {
+                item {
+                    SpectrumMeterCard(telemetry = telemetry, isPlaying = state.isPlaying)
+                }
                 // Tab 1: 15-Band ISO Precision EQ + Quick DSP Pills + Bass Boost + Spatial Room
                 item {
                     Column(
@@ -458,6 +485,52 @@ fun EqualizerScreen(
                                 onCheckedChange = { onUpdateOutputConfig(outputConfig.copy(safeVolumeGuardEnabled = it)) },
                                 colors = SwitchDefaults.colors(checkedTrackColor = tokens.accent)
                             )
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Smart Digital Silence Trimmer", fontSize = 13.sp, color = tokens.textPrimary)
+                                Text("Skips dead silence (< -60 dBFS) for instant track starts", fontSize = 11.sp, color = tokens.textSecondary)
+                            }
+                            Switch(
+                                checked = outputConfig.skipSilenceEnabled,
+                                onCheckedChange = { onUpdateOutputConfig(outputConfig.copy(skipSilenceEnabled = it)) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = tokens.accent)
+                            )
+                        }
+
+                        Text("Binaural Headphone Crossfeed", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tokens.accent)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(CrossfeedMode.entries) { mode ->
+                                FilterChip(
+                                    selected = eq.crossfeedMode == mode,
+                                    onClick = { onUpdateEq(eq.copy(crossfeedMode = mode)) },
+                                    label = { Text(mode.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = tokens.accent,
+                                        selectedLabelColor = tokens.onAccent
+                                    )
+                                )
+                            }
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onBindCurrentDevice,
+                                modifier = Modifier.weight(1f),
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = tokens.accent, contentColor = tokens.onAccent)
+                            ) {
+                                Text("Bind to ${state.activeDevice.name.take(14)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onStartAbTrial,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Blind A/B Test", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                            }
+                        }
+                        if (!boundDeviceMessage.isNullOrBlank()) {
+                            Text(boundDeviceMessage, fontSize = 11.sp, color = ApolloColors.LosslessMint, fontWeight = FontWeight.SemiBold)
                         }
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

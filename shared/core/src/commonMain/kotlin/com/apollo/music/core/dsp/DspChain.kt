@@ -501,10 +501,12 @@ class DspChain {
     val replayGain = ReplayGainProcessor()
     val eq = ParametricEqProcessor()
     val bassBoost = BassBoostProcessor()
+    val crossfeed = CrossfeedProcessor()
     val spatialRoom = SpatialRoomProcessor()
     val stereoWidth = StereoWidthProcessor()
     val balance = BalanceProcessor()
     val limiter = PeakLimiterProcessor()
+    val analyzerTap = AudioAnalyzerTap()
 
     /**
      * When true, callers can skip Float32 conversion altogether so 16/24-bit PCM passes
@@ -514,6 +516,7 @@ class DspChain {
         get() = !replayGain.isActive &&
             !eq.isActive &&
             !bassBoost.isActive &&
+            !crossfeed.isActive &&
             !spatialRoom.isActive &&
             !stereoWidth.isActive &&
             !balance.isActive
@@ -524,6 +527,7 @@ class DspChain {
         eq.enabled = profile.enabled
         eq.setGains(profile.preampDb, profile.bandGainsDb)
         bassBoost.gainDb = profile.bassBoostDb
+        crossfeed.mode = profile.crossfeedMode
         spatialRoom.enabled = profile.spatialRoomEnabled
         stereoWidth.widthPct = profile.stereoWidthPct
         balance.balance = profile.balance
@@ -542,6 +546,7 @@ class DspChain {
         replayGain.configure(sampleRateHz, channelCount)
         eq.configure(sampleRateHz, channelCount)
         bassBoost.configure(sampleRateHz, channelCount)
+        crossfeed.configure(sampleRateHz, channelCount)
         spatialRoom.configure(sampleRateHz, channelCount)
         stereoWidth.configure(sampleRateHz, channelCount)
         balance.configure(sampleRateHz, channelCount)
@@ -549,23 +554,28 @@ class DspChain {
     }
 
     fun process(block: AudioBlock) {
-        if (isBitExactBypass) return
-        replayGain.process(block)
-        eq.process(block)
-        bassBoost.process(block)
-        spatialRoom.process(block)
-        stereoWidth.process(block)
-        balance.process(block)
-        limiter.process(block)
+        if (!isBitExactBypass) {
+            replayGain.process(block)
+            eq.process(block)
+            bassBoost.process(block)
+            crossfeed.process(block)
+            spatialRoom.process(block)
+            stereoWidth.process(block)
+            balance.process(block)
+            limiter.process(block)
+        }
+        analyzerTap.pushBlock(block)
     }
 
     fun reset() {
         replayGain.reset()
         eq.reset()
         bassBoost.reset()
+        crossfeed.reset()
         spatialRoom.reset()
         stereoWidth.reset()
         balance.reset()
         limiter.reset()
+        analyzerTap.reset()
     }
 }

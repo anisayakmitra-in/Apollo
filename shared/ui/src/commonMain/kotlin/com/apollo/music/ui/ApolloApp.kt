@@ -174,7 +174,10 @@ fun ApolloApp(controller: ApolloController) {
                                     InspectorTab.LYRICS -> SyncedLyricsPanel(
                                         lyrics = lyrics,
                                         positionMs = playback.positionMs,
-                                        onSeek = controller.engine::seekTo
+                                        onSeek = controller.engine::seekTo,
+                                        onNudgeOffset = controller::nudgeLyricOffset,
+                                        onResetOffset = controller::resetLyricOffset,
+                                        onLoopPhrase = controller::loopLyricPhrase
                                     )
                                     InspectorTab.QUEUE -> QueuePanel(
                                         state = playback,
@@ -277,6 +280,8 @@ fun ApolloApp(controller: ApolloController) {
                     animationSpec = tween(240, easing = FastOutSlowInEasing)
                 ) { it } + fadeOut(tween(160))
             ) {
+                val loopRange by controller.loopRange.collectAsState()
+                val loopStartMs by controller.loopStartMs.collectAsState()
                 NowPlayingOverlay(
                     state = playback,
                     lyrics = lyrics,
@@ -296,7 +301,13 @@ fun ApolloApp(controller: ApolloController) {
                     onRemoveQueueIndex = controller::removeFromQueue,
                     onSetSleepTimer = controller.engine::setSleepTimer,
                     onSetPlaybackSpeed = controller.engine::setPlaybackSpeed,
-                    onArtistClick = controller::openArtist
+                    onArtistClick = controller::openArtist,
+                    loopRange = loopRange,
+                    loopStartMs = loopStartMs,
+                    onToggleLoopPoint = controller::toggleLoopPoint,
+                    onNudgeLyricOffset = controller::nudgeLyricOffset,
+                    onResetLyricOffset = controller::resetLyricOffset,
+                    onLoopLyricPhrase = controller::loopLyricPhrase
                 )
             }
 
@@ -507,15 +518,23 @@ private fun MainTabContent(
                     onOpenSettings = controller::openSettings,
                     bottomPadding = bottomPadding
                 )
-                NavTab.LIBRARY -> LibraryScreen(
-                    tracks = tracks,
-                    currentTrackId = playback.currentTrack?.id,
-                    onPlayTrack = controller::playTrackFromList,
-                    onToggleLike = controller::toggleLike,
-                    onTogglePin = controller::togglePinTrack,
-                    onOpenArtist = controller::openArtist,
-                    bottomPadding = bottomPadding
-                )
+                NavTab.LIBRARY -> {
+                    val customSmartPlaylists by controller.customSmartPlaylists.collectAsState()
+                    val dnaReport = androidx.compose.runtime.remember(tracks) { controller.buildListeningDnaReport() }
+                    LibraryScreen(
+                        tracks = tracks,
+                        customSmartPlaylists = customSmartPlaylists,
+                        listeningDnaReport = dnaReport,
+                        currentTrackId = playback.currentTrack?.id,
+                        onPlayTrack = controller::playTrackFromList,
+                        onPlayPlaylist = controller::playPlaylist,
+                        onCreateSmartRulePlaylist = controller::createSmartRulePlaylist,
+                        onToggleLike = controller::toggleLike,
+                        onTogglePin = controller::togglePinTrack,
+                        onOpenArtist = controller::openArtist,
+                        bottomPadding = bottomPadding
+                    )
+                }
                 NavTab.SEARCH -> SearchScreen(
                     query = searchQuery,
                     tracks = tracks,
@@ -535,17 +554,28 @@ private fun MainTabContent(
                     val appearance by controller.appearance.collectAsState()
                     val outputConfig by controller.outputConfig.collectAsState()
                     val conversionStatus by controller.conversionStatus.collectAsState()
+                    val telemetry by controller.telemetry.collectAsState()
+                    val abState by controller.abState.collectAsState()
+                    val boundDeviceMessage by controller.boundDeviceMessage.collectAsState()
                     EqualizerScreen(
                         state = playback,
                         appearance = appearance,
                         outputConfig = outputConfig,
                         conversionStatus = conversionStatus,
+                        telemetry = telemetry,
+                        abState = abState,
+                        boundDeviceMessage = boundDeviceMessage,
                         onSelectAppearance = controller::setAppearance,
                         onUpdateOutputConfig = controller::updateOutputConfig,
                         onUpdateEq = controller::updateEqProfile,
                         onUpdateCrossfade = controller::updateCrossfade,
                         onVolumeChange = controller.engine::setVolume,
                         onConvertTrack = controller::convertTrackAndPlay,
+                        onBindCurrentDevice = controller::bindCurrentDeviceProfile,
+                        onStartAbTrial = controller::startAbTrial,
+                        onSwitchAbSlot = controller::switchAbSlot,
+                        onVoteAbSlot = controller::voteAbSlot,
+                        onStopAbTrial = controller::stopAbTrial,
                         bottomPadding = bottomPadding
                     )
                 }
